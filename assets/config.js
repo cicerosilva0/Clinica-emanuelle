@@ -6,5 +6,16 @@ window.SITE = {
   cidade: "Juazeiro do Norte – CE",
   whatsapp: "5588999999999",    // TROCAR: 55 + DDD + número, só dígitos
   whatsappExemplo: "5588999999999", // não altere: bloqueia o envio ao número de exemplo
-  mensagem: "Olá! Gostaria de informações sobre agendamento."
+  mensagem: "Olá! Gostaria de informações sobre agendamento.",
+
+  // ÁREA DE ACESSO. Enquanto houver os valores de exemplo, o botão "Entrar" fica desativado.
+  SUPABASE_URL: "https://SEU-PROJETO.supabase.co",
+  // Somente a chave PÚBLICA (sb_publishable_... ou a antiga anon). NUNCA a service_role ou sb_secret_.
+  SUPABASE_ANON_KEY: "SUBSTITUA_PELA_CHAVE_PUBLICA",
+  // Os destinos precisam estar no MESMO endereço (origem) deste site, ou o login será pedido de novo.
+  // Sem barra no início: o site fica em /Clinica-emanuelle/.
+  REDIRECT: {
+    admin: "painel/",
+    paciente: "portal/"
+  }
 };

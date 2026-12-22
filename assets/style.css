@@ -51,3 +51,19 @@ footer a{color:#fff}
  .js nav.aberto{display:flex}
  section,.hero{padding:2.75rem 0}
 }
+
+/* Área de Acesso */
+[hidden]{display:none!important}
+.nav-acesso{border:1px solid var(--azul);border-radius:6px;padding:.3rem .8rem!important;color:var(--azul)!important}
+.link-acesso{display:inline-block;color:#fff;margin:.5rem 0 0 .5rem;padding:.85rem .3rem}
+#acesso{border-bottom:1px solid var(--linha)}
+.acesso{max-width:440px;margin-inline:auto;background:#fff;border:1px solid var(--linha);border-top:4px solid var(--azul);border-radius:10px;padding:1.6rem}
+.acesso label{display:block;font-weight:600;color:var(--noite);margin-bottom:.3rem}
+.acesso input{display:block;width:100%;font:inherit;color:var(--texto);background:#fff;border:1px solid #6b849f;border-radius:8px;padding:.7rem .8rem;margin-bottom:1rem}
+.acesso input:focus-visible{outline:3px solid #f2a900;outline-offset:2px}
+.acesso .btn{width:100%;margin:0;font:inherit;font-weight:600;cursor:pointer}
+.acesso .btn:disabled{opacity:.6;cursor:not-allowed}
+.btn-texto{display:block;margin:.8rem auto 0;background:none;border:0;color:var(--azul);font:inherit;text-decoration:underline;cursor:pointer}
+#acesso-status{min-height:1.65em;color:var(--suave)}
+#acesso-status.erro{color:#8c1c13;font-weight:600}
+.acesso-nota{margin:1rem 0 0;font-size:.9rem;color:var(--suave)}

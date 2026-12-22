@@ -17,7 +17,7 @@
 <header><div class="wrap">
 <a class="marca" href="index.html"><span data-site="nome">Emanuelle Modesto</span><small>Psicóloga · CRP <span data-site="crp">00/00000</span></small></a>
 <button class="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
-<nav id="nav" aria-label="Principal"><a href="#sobre">Sobre</a><a href="#acp">Abordagem</a><a href="#como">Como funciona</a><a href="#publico">Para quem</a><a href="#faq">Dúvidas</a></nav>
+<nav id="nav" aria-label="Principal"><a href="#sobre">Sobre</a><a href="#acp">Abordagem</a><a href="#como">Como funciona</a><a href="#publico">Para quem</a><a href="#faq">Dúvidas</a><a class="nav-acesso" href="#acesso">Área de Acesso</a></nav>
 </div></header>
 <main id="conteudo">
 <div class="hero"><div class="wrap">
@@ -25,6 +25,7 @@
 <p>Psicoterapia na Abordagem Centrada na Pessoa, presencial em <span data-site="cidade">Juazeiro do Norte – CE</span> e on-line.</p>
 <a class="btn" href="https://wa.me/5588999999999" data-zap>Agendar pelo WhatsApp</a>
 <a class="btn sec" href="#acp">Conhecer a abordagem</a>
+<a class="link-acesso" href="#acesso">Área de Acesso</a>
 </div></div>
 
 <section id="sobre"><div class="wrap">
@@ -47,6 +48,30 @@
 <article class="card"><h3>Compreensão empática</h3><p>Escutar de perto o seu mundo interno, captando sentidos e emoções, sem julgar nem impor soluções.</p></article>
 <article class="card"><h3>Consideração positiva incondicional</h3><p>Acolher você como está neste momento, com respeito que não depende de você corresponder a expectativas.</p></article>
 <article class="card"><h3>Congruência</h3><p>Ser genuína e transparente na relação, sem se esconder atrás de uma fachada profissional rígida.</p></article>
+</div>
+</div></section>
+
+<section id="acesso" aria-labelledby="acesso-titulo"><div class="wrap">
+<div class="acesso">
+<h2 id="acesso-titulo">Área de Acesso</h2>
+<p>Para pessoas em atendimento, responsáveis e para a psicóloga. As contas são criadas por convite.</p>
+<noscript><p class="aviso">O acesso precisa de JavaScript ativado.</p></noscript>
+<form id="form-acesso" method="post" novalidate>
+<div id="passo-senha">
+<label for="acesso-email">E-mail</label>
+<input id="acesso-email" type="email" autocomplete="username" required>
+<label for="acesso-senha">Senha</label>
+<input id="acesso-senha" type="password" autocomplete="current-password" required>
+</div>
+<div id="passo-codigo" hidden>
+<label for="acesso-codigo">Código 2FA do aplicativo autenticador (6 dígitos)</label>
+<input id="acesso-codigo" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+</div>
+<p id="acesso-status" role="status" aria-live="polite"></p>
+<button id="acesso-enviar" class="btn" type="submit" disabled>Entrar</button>
+<button id="acesso-cancelar" class="btn-texto" type="button" hidden>Cancelar</button>
+</form>
+<p class="acesso-nota">Este acesso não é canal de urgência. Em risco imediato, ligue SAMU 192. Apoio emocional: CVV 188.</p>
 </div>
 </div></section>
 
@@ -94,5 +119,6 @@
 <a class="zap" href="https://wa.me/5588999999999" data-zap aria-label="Conversar no WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3C6.5 3 2 6.6 2 11c0 2.2 1.1 4.2 3 5.6L4 21l4.6-2.3c1.1.2 2.2.3 3.4.3 5.5 0 10-3.6 10-8s-4.5-8-10-8z"/></svg>WhatsApp</a>
 <script src="assets/config.js"></script>
 <script src="assets/main.js"></script>
+<script src="assets/auth.js"></script>
 </body>
 </html>
