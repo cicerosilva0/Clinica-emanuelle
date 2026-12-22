@@ -1,0 +1,10 @@
+﻿.git
+.wrangler
+node_modules
+wrangler.jsonc
+package.json
+package-lock.json
+supabase/
+*.md
+portal/_headers
+painel/_headers
