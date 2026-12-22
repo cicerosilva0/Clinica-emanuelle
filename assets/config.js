@@ -9,9 +9,9 @@ window.SITE = {
   mensagem: "Olá! Gostaria de informações sobre agendamento.",
 
   // ÁREA DE ACESSO. Enquanto houver os valores de exemplo, o botão "Entrar" fica desativado.
-  SUPABASE_URL: "https://SEU-PROJETO.supabase.co",
+  SUPABASE_URL: "https://thmxrszvniqnxexptbbd.supabase.co",
   // Somente a chave PÚBLICA (sb_publishable_... ou a antiga anon). NUNCA a service_role ou sb_secret_.
-  SUPABASE_ANON_KEY: "SUBSTITUA_PELA_CHAVE_PUBLICA",
+  SUPABASE_ANON_KEY: "sb_publishable_7zgJ-Lad9hlVyHhiqNzAag_Wc7WmUPs",
   // Os destinos precisam estar no MESMO endereço (origem) deste site, ou o login será pedido de novo.
   // Sem barra no início: o site fica em /Clinica-emanuelle/.
   REDIRECT: {
