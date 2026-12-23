@@ -73,3 +73,13 @@ button.btn:disabled{opacity:.5;cursor:not-allowed}
 .meta{color:var(--suave);font-size:.9rem}
 .pre{white-space:pre-wrap}
 svg.graf{width:100%;height:auto;margin:.5rem 0}
+
+/* Sessões, contratos e status */
+.selo{display:inline-block;font-size:.8rem;font-weight:600;padding:.1rem .6rem;border-radius:999px;border:1px solid var(--azul);color:var(--azul);background:#fff;white-space:nowrap}
+.selo.ok{background:#e6f4ea;border-color:#1e6b38;color:#17552c}
+.selo.pend{background:#fff4cc;border-color:#9a5b00;color:#5c3700}
+.item{border-top:1px solid var(--linha);padding:.8rem 0}
+.item p{margin:0 0 .25rem}
+.item details{margin-top:.4rem}
+.grupo{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 .8rem}
+dt{font-weight:600;color:var(--noite);margin-top:.6rem}

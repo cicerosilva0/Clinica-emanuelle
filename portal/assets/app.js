@@ -28,6 +28,15 @@
     catch (e) { console.error(e.code || e.name); dizer("Não foi possível concluir. Confira os dados e a conexão e tente de novo."); }
   }
   function data(s) { return new Date(s.length === 10 ? s + "T12:00:00" : s).toLocaleDateString("pt-BR"); }
+  var FUSO = "America/Fortaleza";
+  function quando(s) { return new Date(s).toLocaleString("pt-BR", { timeZone: FUSO, weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); }
+  function selo(t, tipo) { return h("span", { class: "selo " + (tipo || "") }, t); }
+  var situacoes = { agendada: "Agendada", realizada: "Realizada", faltou: "Falta registrada", cancelada: "Cancelada", livre: "Livre" };
+  function formato(m) { return m === "online" ? "Online" : "Presencial"; }
+  function dataHora(s) { return new Date(s).toLocaleString("pt-BR", { timeZone: FUSO, dateStyle: "short", timeStyle: "short" }); }
+  // Contrato: assina o próprio adulto; para criança e adolescente, o responsável
+  function assinante() { return pac.relacao === (pac.faixa === "adulto" ? "titular" : "responsavel"); }
+  function linkSeguro(u) { return /^https:\/\//.test(u || ""); }
   function campo(rotulo, el) { el.id = el.id || el.name; return [h("label", { for: el.id }, rotulo), el]; }
   function botao(t, extra) { return h("button", Object.assign({ class: "btn", type: "submit" }, extra), t); }
   function form(enviar) {
@@ -96,13 +105,15 @@
     if (ctx.papel === "psicologa") return mostrar(h("div", { class: "caixa" }, "Este acesso é da psicóloga. Use o endereço do painel."));
     if (!ctx.pacientes.length) return mostrar(h("div", { class: "caixa" }, "Seu acesso ainda não está vinculado. Fale com a psicóloga."));
     pac = ctx.pacientes[0];
-    aba = (await api.pendentes(pac.id)).length ? "documentos" : "diario";
+    var falta = (await api.pendentes(pac.id)).length;
+    if (!falta && assinante()) falta = (await api.contratos(pac.id)).some(function (c) { return !c.superseded_at && !c.contract_signatures.length; });
+    aba = falta ? "documentos" : "sessoes";
     await desenhar();
   }
 
   // ---------- Área logada ----------
   async function desenhar() {
-    var nomes = { documentos: "Documentos", anamnese: "Anamnese", diario: "Como estou", evolucao: "Minha evolução", privacidade: "Privacidade" };
+    var nomes = { sessoes: "Sessões", contrato: "Contrato", documentos: "Documentos", anamnese: "Anamnese", diario: "Como estou", evolucao: "Minha evolução", privacidade: "Privacidade" };
     var seletor = ctx.pacientes.length > 1 ? h("select", { "aria-label": "Pessoa atendida", onchange: function (e) {
       pac = ctx.pacientes[e.target.selectedIndex]; tentar(desenhar);
     } }, ctx.pacientes.map(function (p) { return h("option", { selected: p === pac }, p.nome); })) : h("p", { class: "meta" }, "Atendimento de: " + pac.nome);
@@ -127,16 +138,73 @@
   };
 
   var telas = {
+    sessoes: async function () {
+      var todas = await api.sessoes(pac.id), livres = await api.livres(), agora = Date.now();
+      function fim(s) { return new Date(s.starts_at).getTime() + s.duration_min * 60000; }
+      var proximas = todas.filter(function (s) { return s.status === "agendada" && fim(s) >= agora; }).reverse();
+      var antes = todas.filter(function (s) { return proximas.indexOf(s) < 0; }).slice(0, 12);
+      function item(s, futura) {
+        return h("div", { class: "item" },
+          h("p", {}, h("strong", {}, quando(s.starts_at)), " · " + s.duration_min + " min ", selo(formato(s.mode))),
+          futura ? (s.mode === "online"
+            ? h("p", {}, linkSeguro(s.meeting_link) ? h("a", { href: s.meeting_link, target: "_blank", rel: "noopener noreferrer" }, "Entrar na chamada") : "O link da chamada aparecerá aqui.")
+            : h("p", {}, s.location || "Endereço a confirmar com a psicóloga."))
+          : h("p", { class: "meta" }, s.status === "agendada" ? "Aguardando registro" : situacoes[s.status]));
+      }
+      return [h("div", { class: "caixa" }, h("h2", {}, "Próximas sessões"),
+          proximas.length ? proximas.map(function (s) { return item(s, true); }) : h("p", {}, "Nenhuma sessão agendada.")),
+        h("div", { class: "caixa" }, h("h2", {}, "Histórico"),
+          antes.length ? antes.map(function (s) { return item(s, false); }) : h("p", {}, "Ainda não há sessões registradas.")),
+        h("div", { class: "caixa" }, h("h2", {}, "Horários disponíveis"),
+          livres.length ? livres.map(function (s) { return h("div", { class: "item" }, h("p", {}, quando(s.starts_at) + " ", selo(formato(s.mode)))); }) : h("p", {}, "Nenhum horário livre publicado."),
+          h("p", { class: "meta" }, "Para marcar, remarcar ou cancelar, fale com a psicóloga pelo WhatsApp."))];
+    },
+    contrato: async function () {
+      if (!assinante()) return [h("div", { class: "caixa" }, pac.faixa === "adulto" ? "O contrato é visto e assinado pelo próprio paciente." : "O contrato é visto e assinado pelo responsável.")];
+      var lista = await api.contratos(pac.id), atual = lista.filter(function (c) { return !c.superseded_at; })[0];
+      if (!atual) return [h("div", { class: "caixa" }, "O contrato ainda não foi publicado pela psicóloga.")];
+      function texto(c) {
+        return [h("dl", {}, [["Frequência", c.frequency], ["Duração", c.duration_min + " minutos"], ["Honorários", c.fee], ["Cancelamento e remarcação", c.cancellation]]
+            .map(function (l) { return [h("dt", {}, l[0]), h("dd", { class: "pre" }, l[1])]; })),
+          h("h3", {}, "Demais combinados"), h("div", { class: "doc", tabindex: 0 }, c.body)];
+      }
+      var assinado = atual.contract_signatures[0];
+      var antigos = lista.filter(function (c) { return c.superseded_at && c.contract_signatures.length; });
+      var cabeca = [h("h2", {}, "Contrato de atendimento"), h("p", {}, "Versão " + atual.version + " ",
+        assinado ? selo("Assinado em " + dataHora(assinado.signed_at), "ok") : selo("Pendente", "pend")), texto(atual)];
+      var vigente = assinado ? h("div", { class: "caixa" }, cabeca) : form(function () {
+          return tentar(async function () { await api.assinar(atual.id); await desenhar(); }, "Contrato assinado.");
+        }, cabeca, h("label", {}, h("input", { type: "checkbox", required: true }), "Li, entendi e aceito este contrato."),
+        h("p", { class: "meta" }, "Assinatura por aceite eletrônico, com data e hora. Não usa certificado digital."), botao("Assinar contrato"));
+      return [vigente, antigos.length ? h("div", { class: "caixa" }, h("h3", {}, "Versões anteriores assinadas"), antigos.map(function (c) {
+        return h("details", {}, h("summary", {}, "Versão " + c.version + " · assinada em " + dataHora(c.contract_signatures[0].signed_at)), texto(c));
+      })) : null];
+    },
     documentos: async function () {
-      var pend = await api.pendentes(pac.id);
-      if (!pend.length) return [h("div", { class: "caixa" }, "Não há documentos pendentes. Seus aceites estão em Privacidade.")];
+      var pend = await api.pendentes(pac.id), ac = await api.aceites(pac.id), dc = await api.emitidos(pac.id);
+      var ct = assinante() ? (await api.contratos(pac.id)).filter(function (c) { return !c.superseded_at; })[0] : null;
+      var itens = [];
+      if (ct) itens.push(h("div", { class: "item" }, h("p", {}, h("strong", {}, "Contrato de atendimento "),
+        ct.contract_signatures.length ? selo("Assinado em " + dataHora(ct.contract_signatures[0].signed_at), "ok") : selo("Pendente", "pend")),
+        h("button", { class: "btn claro", type: "button", onclick: function () { aba = "contrato"; dizer(""); tentar(desenhar); } }, ct.contract_signatures.length ? "Ver contrato" : "Ler e assinar")));
+      ac.forEach(function (a) {
+        var v = a.consent_versions;
+        itens.push(h("div", { class: "item" }, h("p", {}, h("strong", {}, v.title + " "),
+          a.revoked_at ? selo("Revogado", "pend") : selo("Assinado em " + dataHora(a.accepted_at), "ok")),
+          h("details", {}, h("summary", {}, "Ler · versão " + v.version + (v.active ? "" : " (substituída)")), h("p", { class: "pre" }, v.body))));
+      });
+      dc.forEach(function (d) {
+        itens.push(h("div", { class: "item" }, h("p", {}, h("strong", {}, d.title + " "), selo("Disponível")),
+          h("details", {}, h("summary", {}, "Ler · " + d.kind + " · " + data(d.published_at)), h("p", { class: "pre" }, d.body))));
+      });
       return pend.map(function (d) {
         return form(function () { return tentar(async function () { await api.aceitar(pac.id, d.id); await desenhar(); }, "Aceite registrado."); },
-          h("h3", {}, d.title), h("p", { class: "meta" }, "Versão " + d.version),
+          h("h3", {}, d.title + " "), h("p", {}, selo("Pendente", "pend"), " Versão " + d.version),
           h("div", { class: "doc", tabindex: 0 }, d.body),
           h("label", {}, h("input", { type: "checkbox", required: true }), "Li, entendi e concordo."),
           botao("Registrar aceite"));
-      });
+      }).concat([h("div", { class: "caixa" }, h("h2", {}, "Meus documentos"),
+        itens.length ? itens : h("p", {}, pend.length ? "Assine os documentos pendentes acima." : "Nenhum documento publicado ainda."))]);
     },
     anamnese: async function () {
       var b = await bloqueio(); if (b) return [b];

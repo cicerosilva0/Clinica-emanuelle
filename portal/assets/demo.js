@@ -12,6 +12,8 @@ window.dadosDemo = function () {
     return { mood: a[0], anxiety: a[1], sleep: a[2], note: null, created_at: dia(a[3]) };
   });
   function ok(v) { return Promise.resolve(v); }
+  function em(dias, h) { var d = new Date(Date.now() + dias * 864e5); d.setHours(h, 0, 0, 0); return d.toISOString(); }
+  var contrato = { id: "c1", version: 1, frequency: "Semanal (exemplo)", duration_min: 50, fee: "Valor de exemplo", cancellation: "Avisar com antecedência (exemplo).", body: "Contrato fictício de demonstração.", published_at: dia(10), superseded_at: null, contract_signatures: [] };
   return {
     demo: true, precisaSenha: false,
     sessao: function () { return ok(logado ? {} : null); },
@@ -32,6 +34,11 @@ window.dadosDemo = function () {
     novoCheckin: function (p, c) { ck.unshift(Object.assign({ created_at: dia(0) }, c)); return ok(); },
     compartilhado: function () { return ok([{ session_date: dia(5).slice(0, 10), title: "Resumo de exemplo", body: "Aqui aparece apenas o que a psicóloga decidir compartilhar." }]); },
     emitidos: function () { return ok([]); },
+    sessoes: function () { return ok([{ id: "s2", starts_at: em(3, 10), duration_min: 50, mode: "online", status: "agendada", meeting_link: "https://example.com/sala", location: null },
+      { id: "s1", starts_at: em(-4, 10), duration_min: 50, mode: "presencial", status: "realizada", meeting_link: null, location: "Sala de exemplo" }]); },
+    livres: function () { return ok([{ id: "l1", starts_at: em(5, 14), duration_min: 50, mode: "presencial" }]); },
+    contratos: function () { return ok([contrato]); },
+    assinar: function () { contrato.contract_signatures = [{ signed_at: dia(0) }]; return ok(); },
     aceites: function () { return ok(aceites); },
     revogar: function (id) { aceites.forEach(function (a) { if (a.id === id) a.revoked_at = dia(0); }); return ok(); },
     pedidos: function () { return ok(pedidos); },

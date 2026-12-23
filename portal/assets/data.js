@@ -49,8 +49,12 @@ window.dadosSupabase = function (cfg) {
     novoCheckin: function (p, c) { return r(sb.from("checkins").insert(Object.assign({ patient_id: p }, c))); },
     compartilhado: function (p) { return r(sb.from("shared_evolution").select("title,body,session_date").eq("patient_id", p).order("session_date", { ascending: false })); },
     emitidos: function (p) { return r(sb.from("shared_documents").select("kind,title,body,published_at").eq("patient_id", p).order("published_at", { ascending: false })); },
-    aceites: function (p) { return r(sb.from("consents").select("id,accepted_at,revoked_at,consent_versions(title,version)").eq("patient_id", p).order("accepted_at", { ascending: false })); },
+    aceites: function (p) { return r(sb.from("consents").select("id,accepted_at,revoked_at,consent_versions(title,version,body,active)").eq("patient_id", p).order("accepted_at", { ascending: false })); },
     revogar: function (id) { return r(sb.rpc("revoke_consent", { p_consent: id })); },
+    sessoes: function (p) { return r(sb.from("appointments").select("id,starts_at,duration_min,mode,status,meeting_link,location").eq("patient_id", p).order("starts_at", { ascending: false }).limit(100)); },
+    livres: function () { return r(sb.from("appointments").select("id,starts_at,duration_min,mode,location").eq("status", "livre").gt("starts_at", new Date().toISOString()).order("starts_at").limit(20)); },
+    contratos: function (p) { return r(sb.from("contracts").select("id,version,frequency,duration_min,fee,cancellation,body,published_at,superseded_at,contract_signatures(signed_at)").eq("patient_id", p).order("version", { ascending: false })); },
+    assinar: function (id) { return r(sb.rpc("sign_contract", { p_contract: id })); },
     pedidos: function (p) { return r(sb.from("data_requests").select("kind,status,response,created_at").eq("patient_id", p).order("created_at", { ascending: false })); },
     novoPedido: function (p, tipo, texto) { return r(sb.from("data_requests").insert({ patient_id: p, kind: tipo, message: texto })); }
   };

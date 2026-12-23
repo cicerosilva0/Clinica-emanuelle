@@ -16,6 +16,10 @@ window.dadosDemo = function () {
   function add(p, t, d) { var x = Object.assign({ id: String(++seq), created_at: agora(), published_at: agora() }, d); l(p, t).unshift(x); return ok(x); }
   function mapa(t) { return function (p) { return ok(l(p, t)); }; }
   function marcar(id) { Object.values(bd).forEach(function (a) { a.forEach(function (x) { if (x.id === id) x.revoked_at = agora(); }); }); return ok(); }
+  function em(dias, h) { var d = new Date(Date.now() + dias * 864e5); d.setHours(h, 0, 0, 0); return d.toISOString(); }
+  var hor = [{ id: "h1", starts_at: em(1, 10), duration_min: 50, mode: "online", status: "agendada", patient_id: "1", meeting_link: null, location: null },
+    { id: "h2", starts_at: em(1, 14), duration_min: 50, mode: "presencial", status: "livre", patient_id: null, meeting_link: null, location: "Sala de exemplo" }];
+  function ordem(a) { return a.slice().sort(function (x, y) { return x.starts_at.localeCompare(y.starts_at); }); }
   var tab = { shared_evolution: "res", shared_documents: "doc" };
   return {
     demo: true, precisaSenha: false,
@@ -40,6 +44,16 @@ window.dadosDemo = function () {
     resumos: mapa("res"), emitidos: mapa("doc"),
     publicar: function (t, p, d) { return add(p, tab[t], d); },
     retirar: function (t, id) { return marcar(id); },
+    horarios: function (de, ate) { return ok(ordem(hor.filter(function (x) { return x.starts_at >= de && x.starts_at < ate; }))); },
+    proximo: function () { return ok(ordem(hor.filter(function (x) { return x.status === "agendada" && x.starts_at >= agora(); }))[0] || null); },
+    sessoes: function (p) { return ok(ordem(hor.filter(function (x) { return x.patient_id === p; })).reverse()); },
+    criarHorarios: function (l) { l.forEach(function (x) { hor.push(Object.assign({ id: "h" + (++seq) }, x)); }); return ok(); },
+    salvarHorario: function (id, d) { hor.forEach(function (x) { if (x.id === id) Object.assign(x, d); }); return ok(); },
+    apagarHorario: function (id) { hor = hor.filter(function (x) { return x.id !== id; }); return ok(); },
+    situacaoDocumentos: function () { return ok(pac.map(function (p) { return { patient_id: p.id, status: l(p.id, "ctr").length ? (p.faixa === "adulto" ? "pendente" : "aguardando_responsavel") : "sem_contrato", missing: [] }; })); },
+    contratos: mapa("ctr"),
+    publicarContrato: function (p, d) { var a = l(p, "ctr"); a.forEach(function (c) { c.superseded_at = agora(); });
+      a.unshift({ id: String(++seq), version: a.length + 1, frequency: d.frequency, duration_min: d.duration, fee: d.fee, cancellation: d.cancellation, body: d.body, contract_signatures: [] }); return ok(); },
     pedidos: mapa("ped"), responder: function () { return ok(); },
     termos: function () { return ok(termos); },
     publicarTermo: function (d) { termos.forEach(function (t) { if (t.kind === d.kind) t.active = false; }); termos.unshift(Object.assign({ active: true, published_at: agora() }, d)); return ok(); }
