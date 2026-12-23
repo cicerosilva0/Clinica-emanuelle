@@ -24,7 +24,7 @@
   async function tentar(fn, sucesso) {
     dizer("");
     try { await fn(); if (sucesso) dizer(sucesso); }
-    catch (e) { console.error(e.code || e.name); dizer("Não foi possível concluir. Confira os dados e a conexão e tente de novo."); }
+    catch (e) { console.error(e.code || e.name); dizer(e.code === "P0001" ? e.message : "Não foi possível concluir. Confira os dados e a conexão e tente de novo."); }
   }
   function data(s) { return new Date(s.length === 10 ? s + "T12:00:00" : s).toLocaleDateString("pt-BR"); }
   var FUSO = "America/Fortaleza";
@@ -35,6 +35,7 @@
   function dataHora(s) { return new Date(s).toLocaleString("pt-BR", { timeZone: FUSO, dateStyle: "short", timeStyle: "short" }); }
   // Contrato: assina o próprio adulto; para criança e adolescente, o responsável
   function assinante() { return pac.relacao === (pac.faixa === "adulto" ? "titular" : "responsavel"); }
+  function claro(t, fn) { return h("button", { type: "button", class: "btn claro", onclick: fn }, t); }
   function linkSeguro(u) { return /^https:\/\//.test(u || ""); }
   function campo(rotulo, el) { el.id = el.id || el.name; return [h("label", { for: el.id }, rotulo), el]; }
   function botao(t, extra) { return h("button", Object.assign({ class: "btn", type: "submit" }, extra), t); }
@@ -129,8 +130,17 @@
     var menu = h("nav", { class: "abas", "aria-label": "Seções" }, Object.keys(nomes).map(function (k) {
       return h("button", { type: "button", "aria-current": k === aba ? "page" : false, onclick: function () { aba = k; dizer(""); tentar(desenhar); } }, nomes[k]);
     }));
+    var cabecalho = h("div", { class: "cabecalho" }, h("div", {}, h("p", { class: "trilha" }, "Portal / " + nomes[aba]), h("h2", {}, nomes[aba])));
+    mostrar(seletor, menu, cabecalho, esqueleto());
+    var pendente = null;
+    if (assinante()) pendente = (await api.contratos(pac.id)).filter(function (c) { return !c.superseded_at && c.status === "pending_signature"; })[0];
+    if (pendente && aba !== "contrato") cabecalho.append(h("button", { type: "button", class: "btn", onclick: function () { aba = "contrato"; dizer(""); tentar(desenhar); } }, "Ler e assinar o contrato"));
     var corpo = await telas[aba]();
-    mostrar.apply(null, [seletor, menu].concat(corpo));
+    mostrar.apply(null, [seletor, menu, cabecalho,
+      pendente && aba !== "contrato" ? h("p", { class: "alerta" }, "Há um contrato aguardando a sua assinatura.") : null].concat(corpo));
+  }
+  function esqueleto() {
+    return h("div", { "aria-busy": "true", "aria-label": "Carregando" }, h("div", { class: "esqueleto curto" }), h("div", { class: "esqueleto alto" }), h("div", { class: "esqueleto" }));
   }
   async function bloqueio() {
     return (await api.podeEscrever(pac.id)) ? null : h("div", { class: "caixa" },
@@ -145,6 +155,30 @@
       ["escola", "Como está a vida escolar ou ocupacional?"], ["saude", "Há condições de saúde ou medicamentos relevantes?"],
       ["convivencia", "Como é a convivência em casa e com outras pessoas?"], ["historico", "Houve acompanhamentos anteriores?"], ["expectativa", "O que vocês esperam do processo?"]]
   };
+
+  function formAssinatura(c) {
+    var cpf = CT.mascarar(h("input", { name: "cpf", type: "text", required: true, autocomplete: "off", placeholder: "000.000.000-00", maxlength: 14 }));
+    return form(function (d) {
+        var nome = d.get("nome").trim(), doc = d.get("cpf");
+        if (!CT.cpfValido(doc)) return dizer("CPF inválido. Confira os números.");
+        var caixaDialogo = h("dialog", { "aria-labelledby": "aceite-titulo" });
+        function fechar() { caixaDialogo.close(); caixaDialogo.remove(); }
+        caixaDialogo.append(h("h3", { id: "aceite-titulo" }, "Confirmar assinatura"),
+          h("p", {}, "Você, " + nome + ", aceita a versão " + c.version + " deste contrato. O aceite fica registrado com data, hora e o código de integridade do texto, e não pode ser editado depois."),
+          h("div", { class: "acoes" }, h("button", { type: "button", class: "btn", onclick: async function () {
+              fechar();
+              await tentar(async function () { await api.assinar(c.id, await CT.sha256(c.rendered_text), nome, doc); await desenhar(); }, "Contrato assinado.");
+            } }, "Confirmar aceite"), claro("Voltar", fechar)));
+        caixaDialogo.addEventListener("cancel", function () { caixaDialogo.remove(); });
+        document.body.append(caixaDialogo);
+        caixaDialogo.showModal();
+      },
+      h("h3", {}, "Assinar"),
+      campo("Seu nome completo", h("input", { name: "nome", type: "text", required: true, minlength: 5, maxlength: 200, autocomplete: "name" })),
+      campo("Seu CPF", cpf), h("p", { class: "meta" }, "Guardamos apenas os 4 últimos dígitos junto da assinatura."),
+      h("label", {}, h("input", { type: "checkbox", required: true }), "Li o contrato inteiro, entendi e aceito."),
+      h("p", { class: "meta" }, "Aceite eletrônico, sem certificado digital ICP-Brasil."), botao("Assinar contrato"));
+  }
 
   var telas = {
     sessoes: async function () {
@@ -189,25 +223,29 @@
       });
     },
     contrato: async function () {
-      if (!assinante()) return [h("div", { class: "caixa" }, pac.faixa === "adulto" ? "O contrato é visto e assinado pelo próprio paciente." : "O contrato é visto e assinado pelo responsável.")];
-      var lista = await api.contratos(pac.id), atual = lista.filter(function (c) { return !c.superseded_at; })[0];
-      if (!atual) return [h("div", { class: "caixa" }, "O contrato ainda não foi publicado pela psicóloga.")];
-      function texto(c) {
-        return [h("dl", {}, [["Frequência", c.frequency], ["Duração", c.duration_min + " minutos"], ["Honorários", c.fee], ["Cancelamento e remarcação", c.cancellation]]
-            .map(function (l) { return [h("dt", {}, l[0]), h("dd", { class: "pre" }, l[1])]; })),
-          h("h3", {}, "Demais combinados"), h("div", { class: "doc", tabindex: 0 }, c.body)];
+      if (!assinante()) return [h("div", { class: "vazio" }, pac.faixa === "adulto" ? "O contrato é visto e assinado pelo próprio paciente." : "O contrato é visto e assinado pelo responsável.")];
+      var todos = await api.contratos(pac.id), atual = todos.filter(function (c) { return !c.superseded_at && c.status !== "draft"; })[0];
+      var planos = (await api.servicos()).filter(function (s) { return s.is_active; });
+      var valores = planos.length ? h("section", { "aria-label": "Planos e valores" }, h("h3", {}, "Planos e valores"), CT.planos(planos),
+        h("p", { class: "meta" }, "O que vale para o seu atendimento é o que está no seu contrato.")) : null;
+      async function visao(c) {
+        var f = await CT.folha(c);
+        return [f, h("div", { class: "acoes" }, claro("Imprimir ou salvar em PDF", function () { CT.imprimir(f); }))];
       }
-      var assinado = atual.contract_signatures[0];
-      var antigos = lista.filter(function (c) { return c.superseded_at && c.contract_signatures.length; });
-      var cabeca = [h("h2", {}, "Contrato de atendimento"), h("p", {}, "Versão " + atual.version + " ",
-        assinado ? selo("Assinado em " + dataHora(assinado.signed_at), "ok") : selo("Pendente", "pend")), texto(atual)];
-      var vigente = assinado ? h("div", { class: "caixa" }, cabeca) : form(function () {
-          return tentar(async function () { await api.assinar(atual.id); await desenhar(); }, "Contrato assinado.");
-        }, cabeca, h("label", {}, h("input", { type: "checkbox", required: true }), "Li, entendi e aceito este contrato."),
-        h("p", { class: "meta" }, "Assinatura por aceite eletrônico, com data e hora. Não usa certificado digital."), botao("Assinar contrato"));
-      return [vigente, antigos.length ? h("div", { class: "caixa" }, h("h3", {}, "Versões anteriores assinadas"), antigos.map(function (c) {
-        return h("details", {}, h("summary", {}, "Versão " + c.version + " · assinada em " + dataHora(c.contract_signatures[0].signed_at)), texto(c));
-      })) : null];
+      var antigos = todos.filter(function (c) { return c !== atual && c.status !== "draft" && c.signed_at; });
+      var historico = [];
+      for (var c of antigos) {
+        var v = await visao(c);
+        historico.push(h("details", {}, h("summary", {}, "Versão " + c.version + " · assinada em " + CT.dataHora(c.signed_at) + (c.status === "voided" ? " · invalidada" : "")), v));
+      }
+      var anteriores = historico.length ? h("div", { class: "caixa" }, h("h3", {}, "Versões anteriores"), historico) : null;
+      if (!atual) return [h("div", { class: "vazio" }, h("p", {}, h("strong", {}, "Nenhum contrato para assinar agora.")),
+        h("p", {}, "Quando a psicóloga emitir o contrato, ele aparece aqui.")), anteriores, valores];
+      var cabeca = h("p", {}, "Versão " + atual.version + " ", CT.selo(atual.status),
+        atual.signed_at ? " em " + CT.dataHora(atual.signed_at) : "");
+      var partes = [cabeca].concat(await visao(atual));
+      if (atual.status === "pending_signature") partes.push(formAssinatura(atual));
+      return partes.concat([anteriores, valores]);
     },
     documentos: async function () {
       var pend = await api.pendentes(pac.id), ac = await api.aceites(pac.id), dc = await api.emitidos(pac.id);

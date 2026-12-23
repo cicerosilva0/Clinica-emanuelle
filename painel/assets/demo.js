@@ -58,8 +58,19 @@ window.dadosDemo = function () {
     apagarPlano: function (id) { Object.keys(bd).forEach(function (k) { bd[k] = bd[k].filter(function (x) { return x.id !== id; }); }); return ok(); },
     salvarNotaPlano: function (p, id, t) { bd[p + "npl"] = l(p, "npl").filter(function (x) { return x.plan_id !== id; }).concat({ plan_id: id, content: t }); return ok(); },
     contratos: mapa("ctr"),
-    publicarContrato: function (p, d) { var a = l(p, "ctr"); a.forEach(function (c) { c.superseded_at = agora(); });
-      a.unshift({ id: String(++seq), version: a.length + 1, frequency: d.frequency, duration_min: d.duration, fee: d.fee, cancellation: d.cancellation, body: d.body, contract_signatures: [] }); return ok(); },
+    servicos: function () { return ok([{ id: "plano-demo-1", name: "Sessão Individual (exemplo)", modality: "in_person", price_cents: 10000, billing_cycle: "per_session", duration_minutes: 50, is_active: true, sort_order: 1 }]); },
+    salvarServico: function () { return ok(); },
+    perfil: function () { return ok({ full_name: "Profissional Fictícia", crp: "00/00000", city: "Cidade de exemplo", address: "" }); },
+    salvarPerfil: function () { return ok(); },
+    salvarRascunho: function (p, d) {
+      var a = l(p, "ctr").filter(function (c) { return c.status !== "draft"; });
+      a.push({ id: "r" + p, version: a.length + 1, status: "draft", plan_id: d.plano, price_cents: d.valor, superseded_at: null, contract_signatures: [],
+        rendered_text: "CONTRATO DE DEMONSTRAÇÃO\nVersão " + (a.length + 1) + "\n\n1. DO OBJETO\nTexto fictício, sem validade." });
+      l(p, "ctr").splice.apply(l(p, "ctr"), [0, l(p, "ctr").length].concat(a));
+      return ok({ faltas: [] });
+    },
+    emitir: function (id) { var a = l(id.slice(1), "ctr"); a.forEach(function (c) { if (c.status === "draft") { c.status = "pending_signature"; c.id = "c" + c.version + id.slice(1); } else c.superseded_at = agora(); }); return ok(); },
+    invalidar: function () { return ok(); },
     pedidos: mapa("ped"), responder: function () { return ok(); },
     termos: function () { return ok(termos); },
     publicarTermo: function (d) { termos.forEach(function (t) { if (t.kind === d.kind) t.active = false; }); termos.unshift(Object.assign({ active: true, published_at: agora() }, d)); return ok(); }

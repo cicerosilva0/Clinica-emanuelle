@@ -13,7 +13,7 @@ window.dadosDemo = function () {
   });
   function ok(v) { return Promise.resolve(v); }
   function em(dias, h) { var d = new Date(Date.now() + dias * 864e5); d.setHours(h, 0, 0, 0); return d.toISOString(); }
-  var contrato = { id: "c1", version: 1, frequency: "Semanal (exemplo)", duration_min: 50, fee: "Valor de exemplo", cancellation: "Avisar com antecedência (exemplo).", body: "Contrato fictício de demonstração.", published_at: dia(10), superseded_at: null, contract_signatures: [] };
+  var contrato = { id: "c1", version: 1, status: "pending_signature", rendered_text: "CONTRATO DE DEMONSTRAÇÃO\nVersão 1\n\n1. DO OBJETO\nTexto fictício, sem validade.", superseded_at: null, contract_signatures: [] };
   return {
     demo: true, precisaSenha: false,
     sessao: function () { return ok(logado ? {} : null); },
@@ -42,7 +42,8 @@ window.dadosDemo = function () {
     ciencias: function () { return ok(cientes); },
     darCiencia: function (id, v) { cientes.push({ plan_id: id, version: v, acked_at: dia(0) }); return ok(); },
     contratos: function () { return ok([contrato]); },
-    assinar: function () { contrato.contract_signatures = [{ signed_at: dia(0) }]; return ok(); },
+    servicos: function () { return ok([{ id: "plano-demo-1", name: "Sessão Individual (exemplo)", modality: "in_person", price_cents: 10000, billing_cycle: "per_session", duration_minutes: 50, is_active: true, sort_order: 1 }]); },
+    assinar: function (id, hash, nome, cpf) { contrato.status = "signed"; contrato.signed_at = dia(0); contrato.signer_name = nome; contrato.signer_cpf_last4 = cpf.replace(/\D/g, "").slice(-4); contrato.contract_signatures = [{ signed_at: dia(0) }]; return ok(); },
     aceites: function () { return ok(aceites); },
     revogar: function (id) { aceites.forEach(function (a) { if (a.id === id) a.revoked_at = dia(0); }); return ok(); },
     pedidos: function () { return ok(pedidos); },

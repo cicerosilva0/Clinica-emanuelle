@@ -70,7 +70,19 @@ window.dadosSupabase = function (cfg, opcoes) {
     apagarHorario: function (id) { return r(sb.from("appointments").delete().eq("id", id).select("id").single()); },
     situacaoDocumentos: function () { return r(sb.rpc("document_status")); },
     contratos: function (p) { return de("contracts", p, "*,contract_signatures(user_id,signed_at)", "version"); },
-    publicarContrato: function (p, d) { return r(sb.rpc("publish_contract", { p_patient: p, p_frequency: d.frequency, p_duration: d.duration, p_fee: d.fee, p_cancellation: d.cancellation, p_body: d.body })); },
+    servicos: function () { return r(sb.from("service_plans").select("*").order("sort_order").order("name")); },
+    salvarServico: function (id, d) {
+      var t = sb.from("service_plans");
+      return r(id ? t.update(Object.assign({ updated_at: new Date().toISOString() }, d)).eq("id", id).select("id").single() : t.insert(d).select("id").single());
+    },
+    perfil: function () { return r(sb.from("professional_profile").select("*").single()); },
+    salvarPerfil: function (d) { return r(sb.from("professional_profile").update(Object.assign({ updated_at: new Date().toISOString() }, d)).eq("id", true).select("id").single()); },
+    salvarRascunho: function (p, d) {
+      return r(sb.rpc("save_contract_draft", { p_patient: p, p_plan: d.plano, p_price_cents: d.valor, p_price_note: d.observacao,
+        p_format: d.formato, p_start: d.inicio, p_hours: d.horas, p_extra: d.extra }));
+    },
+    emitir: function (id) { return r(sb.rpc("issue_contract", { p_contract: id })); },
+    invalidar: function (id, motivo) { return r(sb.rpc("void_contract", { p_contract: id, p_reason: motivo })); },
     contasSemVinculo: function () { return r(sb.rpc("list_unlinked_accounts")); },
     planos: function (p) { return de("follow_up_plans", p, "*", "updated_at"); },
     notasPlano: function (p) { return r(sb.from("plan_private_notes").select("plan_id,content").eq("patient_id", p)); },

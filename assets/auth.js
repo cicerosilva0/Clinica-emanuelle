@@ -8,7 +8,7 @@
   var form = document.getElementById("form-acesso");
   if (!cfg || !form) return;
 
-  var BIBLIOTECA = "portal/assets/supabase-2.121.0.js?v=20261223a";
+  var BIBLIOTECA = "portal/assets/supabase-2.121.0.js?v=20261223b";
   var DESTINOS = { psicologa: cfg.REDIRECT.admin, portal: cfg.REDIRECT.paciente };
 
   function el(id) { return document.getElementById("acesso-" + id); }

@@ -23,7 +23,7 @@
   async function tentar(fn, sucesso) {
     dizer("");
     try { await fn(); if (sucesso) dizer(sucesso); }
-    catch (e) { console.error(e.code || e.name); dizer(e.code === "23P01" ? "Esse horário se sobrepõe a outro já cadastrado." : "Não foi possível concluir. Confira os dados e a conexão e tente de novo."); }
+    catch (e) { console.error(e.code || e.name); dizer(e.code === "P0001" ? e.message : e.code === "23P01" ? "Esse horário se sobrepõe a outro já cadastrado." : "Não foi possível concluir. Confira os dados e a conexão e tente de novo."); }
   }
   function data(s) { return new Date(s.length === 10 ? s + "T12:00:00" : s).toLocaleDateString("pt-BR"); }
   var FUSO = "America/Fortaleza";
@@ -121,6 +121,13 @@
   }
   ["click", "keydown", "touchstart"].forEach(function (ev) { document.addEventListener(ev, renovar); });
 
+  function cabecalho(trilha, titulo, acao) {
+    return h("div", { class: "cabecalho" }, h("div", {}, h("p", { class: "trilha" }, trilha), h("h2", {}, titulo)), acao || null);
+  }
+  function esqueleto() {
+    return h("div", { "aria-busy": "true", "aria-label": "Carregando" }, h("div", { class: "esqueleto curto" }), h("div", { class: "esqueleto alto" }), h("div", { class: "esqueleto" }));
+  }
+
   // ---------- Lista ----------
   async function telaLista() {
     pac = null;
@@ -149,7 +156,7 @@
   }
 
   function menuGeral(atual) {
-    return h("nav", { class: "abas", "aria-label": "Áreas do painel" }, [["pacientes", "Pacientes", telaLista], ["agenda", "Agenda", telaAgenda], ["termos", "Documentos e termos", telaTermos]].map(function (i) {
+    return h("nav", { class: "abas", "aria-label": "Áreas do painel" }, [["pacientes", "Pacientes", telaLista], ["agenda", "Agenda", telaAgenda], ["planos", "Planos e perfil", telaPlanos], ["termos", "Documentos e termos", telaTermos]].map(function (i) {
       return h("button", { type: "button", "aria-current": i[0] === atual ? "page" : false, onclick: function () { dizer(""); tentar(i[2]); } }, i[1]);
     }));
   }
@@ -163,6 +170,56 @@
     return caixa(h("h3", {}, "Próximo atendimento"), s
       ? h("p", {}, h("strong", {}, quando(s.starts_at)), " · " + nomeDe(pacientes, s.patient_id, comNome) + " ", selo(formato(s.mode)))
       : h("p", {}, "Nenhuma sessão agendada."));
+  }
+
+  // ---------- Planos e perfil profissional ----------
+  var opModalidade = [["in_person", "Presencial"], ["online", "Online"], ["package", "Pacote"], ["recurring", "Recorrente"]];
+  var opCiclo = [["per_session", "Por sessão"], ["monthly", "Por mês"], ["evaluation", "Avaliação"]];
+  function formPlano(s) {
+    var x = s || { modality: "in_person", billing_cycle: "per_session", duration_minutes: 50, is_active: true, sort_order: 100 };
+    var pre = s ? s.id.slice(0, 8) : "novo";
+    function c(rotulo, nome, el) { el.id = pre + "-" + nome; return [h("label", { for: el.id }, rotulo), el]; }
+    return form(function (d) { return tentar(async function () {
+        var valor = CT.centavos(d.get("valor"));
+        if (!valor) return dizer("Informe o valor em reais, por exemplo 150,00.");
+        var o = { name: d.get("nome").trim(), modality: d.get("modalidade"), price_cents: valor, billing_cycle: d.get("ciclo"),
+          sessions_per_cycle: +d.get("sessoes") || null, duration_minutes: +d.get("duracao"), sort_order: +d.get("ordem"), is_active: d.get("ativo") === "on" };
+        if (!s) o.slug = o.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").slice(0, 50) + "-" + Date.now().toString(36).slice(-4);
+        await api.salvarServico(s && s.id, o); await telaPlanos(); dizer("Plano salvo.");
+      }); },
+      c("Nome", "nome", entrada("nome", "text", { required: true, maxlength: 120, value: x.name || "" })),
+      h("div", { class: "grupo" },
+        h("div", {}, c("Valor (R$)", "valor", entrada("valor", "text", { required: true, inputmode: "decimal", value: x.price_cents ? CT.reais(x.price_cents) : "" }))),
+        h("div", {}, c("Modalidade", "modalidade", lista("modalidade", opModalidade, x.modality))),
+        h("div", {}, c("Cobrança", "ciclo", lista("ciclo", opCiclo, x.billing_cycle))),
+        h("div", {}, c("Sessões no ciclo", "sessoes", entrada("sessoes", "number", { min: 1, max: 31, value: x.sessions_per_cycle || "" }))),
+        h("div", {}, c("Minutos", "duracao", entrada("duracao", "number", { required: true, min: 10, max: 240, value: x.duration_minutes }))),
+        h("div", {}, c("Ordem", "ordem", entrada("ordem", "number", { value: x.sort_order })))),
+      h("label", { class: "opcao" }, h("input", { type: "checkbox", name: "ativo", checked: x.is_active }), "Plano ativo (aparece no portal e no contrato)"),
+      h("p", {}), botao(s ? "Salvar alterações" : "Criar plano"));
+  }
+  async function telaPlanos() {
+    pac = null;
+    var planos = await api.servicos(), q = await api.perfil();
+    var novo = h("details", { class: "caixa" }, h("summary", {}, "Novo plano"), formPlano(null));
+    var falta = !q.crp || q.crp === "00/00000" || !q.address;
+    mostrar(menuGeral("planos"),
+      cabecalho("Painel / Planos e perfil", "Planos e valores", claro("Novo plano", function () { novo.open = true; novo.scrollIntoView(); })),
+      planos.length ? CT.planos(planos, function (s) { return h("details", {}, h("summary", {}, "Editar"), formPlano(s)); })
+        : h("div", { class: "vazio" }, "Nenhum plano. Use o botão Novo plano."),
+      h("p", { class: "meta" }, "Valores visíveis só para quem está logado. O site público não mostra preços."),
+      novo,
+      form(function (d) { return tentar(async function () {
+          await api.salvarPerfil({ full_name: d.get("full_name").trim(), crp: d.get("crp").trim() || null, city: d.get("city").trim() || null, address: d.get("address").trim() || null });
+          await telaPlanos(); dizer("Dados profissionais salvos.");
+        }); },
+        h("h3", {}, "Dados profissionais (vão para o contrato)"),
+        falta ? h("p", { class: "alerta" }, "Preencha o CRP e o endereço: sem eles o contrato não pode ser emitido.") : null,
+        campo("Nome completo", entrada("full_name", "text", { required: true, value: q.full_name, maxlength: 200 })),
+        campo("CRP", entrada("crp", "text", { value: q.crp || "", placeholder: "11/00000", maxlength: 20 })),
+        campo("Cidade", entrada("city", "text", { value: q.city || "", maxlength: 120 })),
+        campo("Endereço de atendimento", entrada("address", "text", { value: q.address || "", maxlength: 300 })),
+        h("p", {}), botao("Salvar dados")));
   }
 
   // ---------- Agenda ----------
@@ -255,23 +312,37 @@
     var menu = h("nav", { class: "abas", "aria-label": "Seções do paciente" }, Object.keys(abas).map(function (k) {
       return h("button", { type: "button", "aria-current": k === aba ? "page" : false, onclick: function () { aba = k; dizer(""); tentar(desenhar); } }, abas[k]);
     }));
+    function irPara(k) { return function () { aba = k; dizer(""); tentar(desenhar); }; }
+    var topo = [h("div", { class: "cabecalho" }, h("div", {},
+        h("p", { class: "trilha" }, h("button", { type: "button", onclick: function () { dizer(""); tentar(telaLista); } }, "← Pacientes"), " / " + pac.codigo + " / " + abas[aba]),
+        h("h2", {}, pac.codigo + (nomes ? " · " + pac.nome : "")), h("p", { class: "meta" }, pac.faixa + " · " + pac.situacao)),
+      aba !== "contrato" ? h("button", { type: "button", class: "btn", onclick: irPara("contrato") }, "Gerar contrato") : null), menu];
+    mostrar.apply(null, topo.concat(esqueleto()));
     var corpo = await telas[aba](pac.id);
-    mostrar.apply(null, [claro("← Pacientes", function () { dizer(""); tentar(telaLista); }),
-      h("h2", {}, pac.codigo + (nomes ? " · " + pac.nome : "")), h("p", { class: "meta" }, pac.faixa + " · " + pac.situacao), menu].concat(corpo));
+    mostrar.apply(null, topo.concat(corpo));
   }
   function depois(fn, msg) { return tentar(async function () { await fn(); await desenhar(); }, msg); }
   function quem(v, id) { var x = v.filter(function (a) { return a.user_id === id; })[0]; return x ? x.relation + " (" + x.email + ")" : "usuário"; }
 
   var telas = {
     identificacao: async function (p) {
-      var i = await api.identidade(p);
+      var i = await api.identidade(p), planos = await api.servicos();
       var campos = [["full_name", "Nome completo"], ["birth_date", "Nascimento", "date"], ["phone", "Telefone"], ["email", "E-mail de contato"],
-        ["cpf", "CPF (só se necessário para recibo)"], ["support_contact", "Contato de apoio"], ["local_health_service", "Serviço de saúde da cidade"]];
+        ["cpf", "CPF do paciente (exigido no contrato de adulto)"], ["rg", "RG (opcional)"], ["address", "Endereço completo"],
+        ["guardian_name", "Responsável legal (criança ou adolescente)"], ["guardian_cpf", "CPF do responsável legal"], ["support_contact", "Contato de apoio"], ["local_health_service", "Serviço de saúde da cidade"]];
+      var entradas = campos.map(function (c) {
+        var el = entrada(c[0], c[2], { value: i[c[0]] || "", required: c[0] === "full_name" });
+        if (/cpf$/.test(c[0])) { CT.mascarar(el); el.value = CT.cpfMascara(el.value); }
+        return campo(c[1], el);
+      });
+      var plano = lista("plan_id", [["", "Sem plano definido"]].concat(planos.filter(function (s) { return s.is_active || s.id === i.plan_id; })
+        .map(function (s) { return [s.id, s.name + " · " + CT.brl(s.price_cents)]; })), i.plan_id || "");
       return [form(function (d) {
-          var o = {}; campos.forEach(function (c) { o[c[0]] = d.get(c[0]).trim() || null; }); o.updated_at = new Date().toISOString();
+          var o = {}; campos.forEach(function (c) { o[c[0]] = d.get(c[0]).trim() || null; }); o.plan_id = d.get("plan_id") || null; o.updated_at = new Date().toISOString();
+          var ruim = ["cpf", "guardian_cpf"].filter(function (k) { return o[k] && !CT.cpfValido(o[k]); });
+          if (ruim.length) return dizer("CPF inválido no campo do " + (ruim[0] === "cpf" ? "paciente" : "responsável") + ".");
           return depois(async function () { await api.salvarIdentidade(p, o); if (o.full_name) pac.nome = o.full_name; }, "Salvo.");
-        }, campos.map(function (c) { return campo(c[1], entrada(c[0], c[2], { value: i[c[0]] || "", required: c[0] === "full_name" })); }),
-          h("p", {}), botao("Salvar")),
+        }, entradas, campo("Plano", plano), h("p", {}), botao("Salvar")),
         form(function (d) { return depois(async function () { await api.situacao(p, d.get("s")); pac.situacao = d.get("s"); }, "Situação atualizada."); },
           campo("Situação do atendimento", lista("s", [["ativo", "Ativo"], ["pausado", "Pausado"], ["encerrado", "Encerrado"]], pac.situacao)),
           h("p", {}), botao("Atualizar"))];
@@ -348,28 +419,78 @@
         }) : h("p", {}, "Nenhuma sessão."), h("p", { class: "meta" }, "Para marcar ou alterar, use a Agenda."))];
     },
     contrato: async function (p) {
-      var l = await api.contratos(p), v = await api.vinculos(p);
+      var l = await api.contratos(p), v = await api.vinculos(p), planos = await api.servicos(), i = await api.identidade(p);
       var sit = (await api.situacaoDocumentos()).filter(function (x) { return x.patient_id === p; })[0] || { status: "sem_contrato", missing: [] };
-      var atual = l.filter(function (c) { return !c.superseded_at; })[0] || {};
       var itens = { politica: "Política de privacidade", tcle: "TCLE", assentimento: "Assentimento", uso_portal: "Uso do portal", contrato: "Contrato" };
+      var rascunho = l.filter(function (c) { return c.status === "draft"; })[0];
+      var vigente = l.filter(function (c) { return !c.superseded_at && c.status !== "draft"; })[0];
+      var base = rascunho || vigente || {};
+      var ativos = planos.filter(function (s) { return s.is_active; });
+      async function visao(c, extra) {
+        var f = await CT.folha(c);
+        return [f, h("div", { class: "acoes" }, claro(c.status === "draft" ? "Imprimir prévia" : "Imprimir ou salvar em PDF", function () { CT.imprimir(f); }), extra || null)];
+      }
+      var editor;
+      if (!ativos.length) editor = h("div", { class: "vazio" }, h("p", {}, "Não há plano ativo para gerar o contrato."),
+        claro("Ir para Planos e perfil", function () { tentar(telaPlanos); }));
+      else {
+        var atualId = ativos.some(function (s) { return s.id === base.plan_id; }) ? base.plan_id
+          : ativos.some(function (s) { return s.id === i.plan_id; }) ? i.plan_id : ativos[0].id;
+        function doPlano(id) { return ativos.filter(function (s) { return s.id === id; })[0]; }
+        var selPlano = lista("plano", ativos.map(function (s) { return [s.id, s.name + " · " + CT.brl(s.price_cents)]; }), atualId);
+        var valor = entrada("valor", "text", { required: true, inputmode: "decimal", value: CT.reais(base.plan_id === atualId ? base.price_cents : doPlano(atualId).price_cents) });
+        var formato = lista("formato", [["presencial", "Presencial"], ["online", "Online"], ["hibrido", "Híbrido"]],
+          base.format || (doPlano(atualId).modality === "online" ? "online" : "presencial"));
+        selPlano.addEventListener("change", function () {
+          var s = doPlano(selPlano.value); valor.value = CT.reais(s.price_cents);
+          if (s.modality === "online") formato.value = "online"; else if (s.modality === "in_person") formato.value = "presencial";
+        });
+        editor = form(function (d) {
+            var cents = CT.centavos(d.get("valor"));
+            if (!cents) return dizer("Informe o valor em reais, por exemplo 150,00.");
+            if (cents !== doPlano(d.get("plano")).price_cents && d.get("observacao").trim().length < 5) return dizer("O valor difere do plano: escreva a observação.");
+            return tentar(async function () {
+              var r = await api.salvarRascunho(p, { plano: d.get("plano"), valor: cents, observacao: d.get("observacao"), formato: d.get("formato"),
+                inicio: d.get("inicio"), horas: +d.get("horas"), extra: d.get("extra") });
+              await desenhar();
+              dizer(r.faltas.length ? "Rascunho salvo. Para emitir ainda falta: " + r.faltas.join(", ") + "." : "Rascunho salvo. Confira a prévia abaixo e emita.");
+            });
+          },
+          h("h3", {}, rascunho ? "Editar rascunho" : "Novo contrato"),
+          h("p", { class: "meta" }, "Os dados das partes vêm da ficha (aba Identificação) e de Planos e perfil."),
+          campo("Plano", selPlano),
+          h("div", { class: "grupo" },
+            h("div", {}, campo("Valor combinado (R$)", valor)),
+            h("div", {}, campo("Formato", formato)),
+            h("div", {}, campo("Início", entrada("inicio", "date", { required: true, value: base.start_date || new Date().toISOString().slice(0, 10) }))),
+            h("div", {}, campo("Antecedência para cancelar (h)", entrada("horas", "number", { required: true, min: 0, max: 168, value: base.cancellation_hours != null ? base.cancellation_hours : 24 })))),
+          campo("Observação (obrigatória se o valor divergir; aparece no contrato)", h("textarea", { name: "observacao", maxlength: 500 }, base.price_note || "")),
+          campo("Condições adicionais (opcional)", h("textarea", { name: "extra", maxlength: 8000 }, base.extra_terms || "")),
+          h("p", { class: "alerta" }, "As cláusulas padrão precisam de revisão jurídica e de supervisão antes do uso real."),
+          h("p", {}), botao("Salvar rascunho e ver prévia"));
+      }
+      var previa = rascunho ? h("div", { class: "caixa" }, h("h3", {}, "Prévia da versão " + rascunho.version + " ", CT.selo("draft")),
+        await visao(rascunho, h("button", { type: "button", class: "btn", onclick: function () {
+          if (!confirm("Emitir para assinatura? O texto não poderá mais ser alterado e substitui o contrato vigente.")) return;
+          depois(function () { return api.emitir(rascunho.id); }, "Contrato emitido. Ele já aparece no portal.");
+        } }, "Emitir para assinatura"))) : null;
+      function invalidar(c) {
+        return h("details", {}, h("summary", {}, "Invalidar este contrato"), form(function (d) {
+            if (!confirm("Invalidar o contrato? O registro é mantido no histórico.")) return;
+            return depois(function () { return api.invalidar(c.id, d.get("motivo")); }, "Contrato invalidado.");
+          }, campo("Justificativa", entrada("motivo", "text", { required: true, minlength: 5, maxlength: 500 })), h("p", {}), botao("Invalidar")));
+      }
+      var atual = vigente ? h("div", { class: "caixa" }, h("h3", {}, "Vigente: versão " + vigente.version + " ", CT.selo(vigente.status)),
+        vigente.contract_signatures.map(function (s) { return h("p", {}, quem(v, s.user_id) + " · " + CT.dataHora(s.signed_at)); }),
+        await visao(vigente), invalidar(vigente)) : null;
+      var outros = [];
+      for (var c of l.filter(function (c) { return c !== vigente && c !== rascunho; })) {
+        var vis = await visao(c);
+        outros.push(h("details", {}, h("summary", {}, "Versão " + c.version + " · " + { signed: "assinada (substituída)", voided: "invalidada", pending_signature: "substituída" }[c.status]), vis));
+      }
       return [caixa(h("h3", {}, "Situação dos documentos"), h("p", {}, seloDoc(sit.status)),
           sit.missing.length ? h("ul", {}, sit.missing.map(function (m) { var x = m.split(":"); return h("li", {}, itens[x[1]] + " · falta o " + (x[0] === "titular" ? "titular" : "responsável")); })) : null),
-        caixa(h("h3", {}, "Contratos publicados"), l.length ? l.map(function (c) {
-          return h("div", { class: "item" }, h("p", {}, h("strong", {}, "Versão " + c.version), c.superseded_at ? " (substituída)" : " (vigente)"),
-            c.contract_signatures.length ? c.contract_signatures.map(function (s) { return h("p", {}, selo("Assinado", "ok"), " " + quem(v, s.user_id) + " · " + new Date(s.signed_at).toLocaleString("pt-BR", { timeZone: FUSO })); })
-              : h("p", {}, selo("Pendente", "pend")));
-        }) : h("p", {}, "Nenhum contrato.")),
-        form(function (d) {
-            if (!confirm("Publicar cria uma nova versão, que precisa ser assinada. Continuar?")) return;
-            return depois(function () { return api.publicarContrato(p, { frequency: d.get("frequency"), duration: +d.get("duration"), fee: d.get("fee"), cancellation: d.get("cancellation"), body: d.get("body") }); }, "Contrato publicado.");
-          },
-          h("h3", {}, l.length ? "Publicar nova versão" : "Publicar contrato"), h("p", { class: "alerta" }, "Use somente texto já revisado pelo jurídico e pela supervisão."),
-          campo("Frequência", entrada("frequency", "text", { required: true, maxlength: 200, value: atual.frequency || "" })),
-          campo("Duração (minutos)", entrada("duration", "number", { required: true, min: 10, max: 240, value: atual.duration_min || 50 })),
-          campo("Valor e forma de pagamento", entrada("fee", "text", { required: true, maxlength: 300, value: atual.fee || "" })),
-          campo("Cancelamento e remarcação", h("textarea", { name: "cancellation", required: true, maxlength: 2000 }, atual.cancellation || "")),
-          campo("Demais combinados (texto do contrato)", h("textarea", { name: "body", required: true, maxlength: 20000 }, atual.body || "")),
-          h("p", {}), botao("Publicar contrato"))];
+        previa, atual, editor, outros.length ? caixa(h("h3", {}, "Histórico"), outros) : null];
     },
     respostas: async function (p) {
       var v = await api.vinculos(p), an = await api.anamneses(p), ck = await api.checkins(p);
