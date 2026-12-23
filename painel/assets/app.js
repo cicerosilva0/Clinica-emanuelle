@@ -58,8 +58,14 @@
     mostrar(caixa(h("h2", {}, "Painel ainda não configurado"), h("p", {}, "Preencha assets/config.js."),
       h("button", { class: "btn", type: "button", onclick: function () { api = window.dadosDemo(); telaLogin(); } }, "Ver demonstração")));
   }
+  // A entrada é única, na página inicial. A tela local existe só na demonstração.
+  function irParaAcesso(motivo) {
+    if (motivo) window.sessionStorage.setItem("acesso_motivo", motivo);
+    location.replace("/#acesso");
+  }
   function telaLogin() {
     btSair.hidden = true;
+    if (!api.demo) return irParaAcesso();
     mostrar(form(function (d) { return tentar(async function () { await api.entrar(d.get("email"), d.get("senha")); await abrir(); }); },
       h("h2", {}, "Entrar"), api.demo ? h("p", { class: "msg" }, "Demonstração: qualquer e-mail, senha e código de 6 dígitos.") : null,
       campo("E-mail", entrada("email", "email", { required: true, autocomplete: "username" })),
@@ -91,17 +97,21 @@
         h("img", { class: "qr", src: novo.totp.qr_code, alt: "QR code do autenticador" }),
         h("p", { class: "meta" }, "Ou digite a chave: ", h("code", {}, novo.totp.secret))] : null,
       campo("Código de 6 dígitos", entrada("codigo", "text", { inputmode: "numeric", pattern: "[0-9]{6}", maxlength: 6, required: true, autocomplete: "one-time-code" })),
-      h("p", {}), botao("Verificar")));
+      h("p", {}), botao("Verificar"),
+      h("p", {}, h("a", { href: "/" }, "← Voltar ao início"))));
   }
   async function abrir() {
+    // Quem decide o destino é o banco.
+    var rota = await api.rota();
+    if (rota === "portal") return location.replace("/portal/");
+    if (rota !== "psicologa") return irParaAcesso();
     btSair.hidden = false;
-    if (await api.papel() !== "psicologa") { await api.sair(); telaLogin(); return dizer("Este acesso não é o da psicóloga."); }
     if (await api.nivel() !== "aal2") return telaMfa();
     dentro = true; renovar(); await telaLista();
   }
   async function sair(motivo) {
     clearTimeout(relogio); dentro = false; pac = null; nomes = false; mostrar();
-    await api.sair(); telaLogin(); dizer(motivo);
+    await api.sair(); if (!api.demo) return irParaAcesso(motivo); telaLogin(); dizer(motivo);
   }
   btSair.addEventListener("click", function () { sair(""); });
   function renovar() {

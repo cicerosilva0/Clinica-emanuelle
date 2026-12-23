@@ -19,6 +19,7 @@ window.dadosDemo = function () {
     sessao: function () { return ok(logado ? {} : null); },
     entrar: function () { logado = true; return ok(); },
     sair: function () { logado = false; return ok(); },
+    rota: function () { return ok("portal"); },
     contexto: function () { return ok({ papel: "paciente", pacientes: [{ id: "d", nome: "Pessoa Fictícia", relacao: "titular", faixa: "adulto" }] }); },
     pendentes: function () { return ok(docs.filter(function (d) { return !aceites.some(function (a) { return a.id === d.id && !a.revoked_at; }); })); },
     podeEscrever: function () { return this.pendentes().then(function (p) { return !p.length; }); },

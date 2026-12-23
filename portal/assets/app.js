@@ -4,7 +4,6 @@
   var cfg = window.PORTAL, configurado = !/SEU-PROJETO/.test(cfg.url) && !/SUBSTITUA/.test(cfg.key);
   // Erro devolvido pelo login com Google (lido antes de o Supabase tocar no endereço)
   var retorno = new URLSearchParams(location.hash.slice(1) || location.search);
-  var erroGoogle = retorno.get("error") ? (retorno.get("error_description") || retorno.get("error")) : "";
   var api = configurado ? window.dadosSupabase(cfg) : null;
   var ctx, pac, aba = "documentos", relogio;
 
@@ -56,8 +55,14 @@
       h("p", {}, "Preencha assets/config.js com a URL e a chave publishable do Supabase."),
       h("button", { class: "btn", type: "button", onclick: function () { api = window.dadosDemo(); telaLogin(); } }, "Ver demonstração")));
   }
+  // A entrada é única, na página inicial. A tela local existe só na demonstração.
+  function irParaAcesso(motivo) {
+    if (motivo) window.sessionStorage.setItem("acesso_motivo", motivo);
+    location.replace("/#acesso");
+  }
   function telaLogin() {
     btSair.hidden = true;
+    if (!api.demo) return irParaAcesso();
     mostrar(form(function (d) {
         return tentar(async function () { await api.entrar(d.get("email"), d.get("senha")); await abrir(); });
       },
@@ -90,7 +95,7 @@
   }
   async function sair(motivo) {
     clearTimeout(relogio);
-    await api.sair(); ctx = pac = null; aba = "documentos"; telaLogin(); dizer(motivo);
+    await api.sair(); ctx = pac = null; aba = "documentos"; if (!api.demo) return irParaAcesso(motivo); telaLogin(); dizer(motivo);
   }
   btSair.addEventListener("click", function () { sair(""); });
   // Encerra após 15 minutos sem uso (computadores compartilhados)
@@ -102,13 +107,12 @@
   ["click", "keydown", "touchstart"].forEach(function (ev) { document.addEventListener(ev, renovar); });
 
   async function abrir() {
+    // Quem decide o destino é o banco.
+    var rota = await api.rota();
+    if (rota === "psicologa") return location.replace("/painel/");
+    if (rota !== "portal") return irParaAcesso();
     ctx = await api.contexto(); btSair.hidden = false; renovar();
-    if (ctx.papel === "psicologa") return mostrar(h("div", { class: "caixa" }, h("p", {}, "Este acesso é da psicóloga."), h("p", {}, h("a", { class: "btn", href: "/painel/" }, "Ir para o painel")), h("p", {}, h("a", { href: "/" }, "← Voltar ao início"))));
-    if (!ctx.pacientes.length) return mostrar(h("div", { class: "caixa" }, h("h2", {}, "Quase lá"),
-      h("p", {}, "Seu acesso ainda não está vinculado. Peça à psicóloga para vincular este e-mail:"),
-      h("p", {}, h("strong", {}, ctx.email || "o e-mail que você usou para entrar")),
-      h("button", { class: "btn", type: "button", onclick: function () { tentar(abrir); } }, "Verificar novamente"),
-      h("p", {}, h("a", { href: "/" }, "← Voltar ao início"))));
+    if (!ctx.pacientes.length) return irParaAcesso();
     pac = ctx.pacientes[0];
     var falta = (await api.pendentes(pac.id)).length;
     if (!falta && assinante()) falta = (await api.contratos(pac.id)).some(function (c) { return !c.superseded_at && !c.contract_signatures.length; });
@@ -334,14 +338,8 @@
     await tentar(async function () {
       var s = await api.sessao();
       if (!s) {
-        telaLogin();
-        if (erroGoogle) {
-          history.replaceState(null, "", location.pathname);
-          dizer(/signup/i.test(erroGoogle)
-            ? "Esta conta Google não tem convite. Use o e-mail informado à psicóloga ou fale com ela."
-            : "Não foi possível entrar com o Google. Tente novamente.");
-        }
-        return;
+        if (!api.demo && /error_description=/.test(location.hash)) return irParaAcesso("O link expirou ou não é mais válido. Peça um novo.");
+        return telaLogin();
       }
       if (api.precisaSenha) return telaSenha();
       await abrir();

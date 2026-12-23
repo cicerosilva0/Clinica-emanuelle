@@ -27,6 +27,7 @@ window.dadosDemo = function () {
     entrar: function () { logado = true; return ok(); },
     sair: function () { logado = false; aal = "aal1"; return ok(); },
     papel: function () { return ok("psicologa"); },
+    rota: function () { return ok("psicologa"); },
     nivel: function () { return ok(aal); },
     fatores: function () { return ok({ totp: [{ id: "f" }], all: [] }); },
     verificar: function (id, c) { if (!/^\d{6}$/.test(c)) return Promise.reject(new Error("codigo")); aal = "aal2"; return ok(); },

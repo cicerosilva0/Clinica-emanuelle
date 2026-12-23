@@ -14,6 +14,7 @@ window.dadosSupabase = function (cfg) {
     sessao: async function () { return (await r(sb.auth.getSession())).session; },
     entrar: function (email, senha) { return r(sb.auth.signInWithPassword({ email: email, password: senha })); },
     sair: function () { return sb.auth.signOut(); },
+    rota: function () { return r(sb.rpc("my_route")); },
     entrarGoogle: function () {
       return r(sb.auth.signInWithOAuth({ provider: "google",
         options: { redirectTo: location.origin + "/portal/", queryParams: { prompt: "select_account" } } }));
