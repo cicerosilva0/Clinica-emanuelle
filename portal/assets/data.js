@@ -27,6 +27,7 @@ window.dadosSupabase = function (cfg) {
         .select("relation, patients(id, code, age_group, patient_identity(full_name))")
         .eq("user_id", s.user.id));
       return {
+        email: s.user.email,
         papel: perfil.role,
         pacientes: vinculos.filter(function (v) { return v.patients; }).map(function (v) {
           var i = v.patients.patient_identity;
@@ -55,6 +56,9 @@ window.dadosSupabase = function (cfg) {
     livres: function () { return r(sb.from("appointments").select("id,starts_at,duration_min,mode,location").eq("status", "livre").gt("starts_at", new Date().toISOString()).order("starts_at").limit(20)); },
     contratos: function (p) { return r(sb.from("contracts").select("id,version,frequency,duration_min,fee,cancellation,body,published_at,superseded_at,contract_signatures(signed_at)").eq("patient_id", p).order("version", { ascending: false })); },
     assinar: function (id) { return r(sb.rpc("sign_contract", { p_contract: id })); },
+    planos: function (p) { return r(sb.from("follow_up_plans").select("id,goal,frequency,mode,status,milestones,next_review,guidance,version,updated_at").eq("patient_id", p).eq("published", true).order("updated_at", { ascending: false })); },
+    ciencias: function (p) { return r(sb.from("plan_acknowledgements").select("plan_id,version,acked_at").eq("patient_id", p)); },
+    darCiencia: function (id, versao) { return r(sb.rpc("ack_plan", { p_plan: id, p_version: versao })); },
     pedidos: function (p) { return r(sb.from("data_requests").select("kind,status,response,created_at").eq("patient_id", p).order("created_at", { ascending: false })); },
     novoPedido: function (p, tipo, texto) { return r(sb.from("data_requests").insert({ patient_id: p, kind: tipo, message: texto })); }
   };

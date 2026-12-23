@@ -64,7 +64,10 @@
       h("h2", {}, "Entrar"), api.demo ? h("p", { class: "msg" }, "Demonstração: qualquer e-mail, senha e código de 6 dígitos.") : null,
       campo("E-mail", entrada("email", "email", { required: true, autocomplete: "username" })),
       campo("Senha", entrada("senha", "password", { required: true, autocomplete: "current-password" })),
-      h("p", {}), botao("Continuar")));
+      h("p", {}), botao("Continuar"),
+      api.entrarGoogle ? claro("Entrar com Google", function () { tentar(api.entrarGoogle); }) : null,
+      h("p", { class: "meta" }, "Com qualquer forma de entrada, o painel só abre para o perfil da psicóloga com o código 2FA."),
+      h("p", {}, h("a", { href: "/" }, "← Voltar ao início"))));
   }
   function telaSenha() {
     mostrar(form(function (d) { return tentar(async function () {
@@ -78,9 +81,13 @@
     if (f.totp.length) id = f.totp[0].id;
     else { novo = await api.inscrever(); id = novo.id; }
     btSair.hidden = false;
-    mostrar(form(function (d) { return tentar(async function () { await api.verificar(id, d.get("codigo")); await abrir(); }); },
+    mostrar(form(function (d) { return tentar(async function () {
+        try { await api.verificar(id, d.get("codigo")); }
+        catch (e) { return dizer("Código não aceito. Use o código atual da entrada mais recente do autenticador."); }
+        await abrir(); }); },
       h("h2", {}, "Verificação em duas etapas"),
       novo ? [h("p", {}, "Leia o código com um aplicativo autenticador. Guarde o acesso a ele: sem o 2º fator o painel não abre."),
+        h("p", { class: "alerta" }, "Se já tentou antes, apague as entradas antigas deste painel no aplicativo. Não recarregue esta página antes de confirmar: um novo QR code invalida o anterior."),
         h("img", { class: "qr", src: novo.totp.qr_code, alt: "QR code do autenticador" }),
         h("p", { class: "meta" }, "Ou digite a chave: ", h("code", {}, novo.totp.secret))] : null,
       campo("Código de 6 dígitos", entrada("codigo", "text", { inputmode: "numeric", pattern: "[0-9]{6}", maxlength: 6, required: true, autocomplete: "one-time-code" })),
@@ -232,7 +239,7 @@
   }
 
   // ---------- Visão individual ----------
-  var abas = { identificacao: "Identificação", acessos: "Acessos", sessoes: "Sessões", contrato: "Contrato", respostas: "Anamnese e check-ins",
+  var abas = { identificacao: "Identificação", acessos: "Acessos", plano: "Plano", sessoes: "Sessões", contrato: "Contrato", respostas: "Anamnese e check-ins",
     prontuario: "Prontuário", publicar: "Publicar", pedidos: "Pedidos LGPD" };
   async function desenhar() {
     var menu = h("nav", { class: "abas", "aria-label": "Seções do paciente" }, Object.keys(abas).map(function (k) {
@@ -260,19 +267,69 @@
           h("p", {}), botao("Atualizar"))];
     },
     acessos: async function (p) {
-      var v = await api.vinculos(p), a = await api.aceites(p);
+      var v = await api.vinculos(p), a = await api.aceites(p), soltas = await api.contasSemVinculo();
+      var email = entrada("email", "email", { required: true });
+      var escolha = lista("conta", [["", "Escolha uma conta (ou digite o e-mail abaixo)"]].concat(soltas.map(function (c) {
+        return [c.email, c.email + (c.google ? " · Google" : " · senha") + " · " + data(c.created_at)]; })));
+      escolha.addEventListener("change", function () { email.value = escolha.value; });
       return [caixa(h("h3", {}, "Quem acessa o portal"), v.length ? v.map(function (x) {
           return h("p", {}, x.email + " · " + x.relation + " ", x.revoked_at ? "· encerrado" : claro("Encerrar acesso", function () {
             if (confirm("Encerrar o acesso de " + x.email + "?")) depois(function () { return api.encerrarVinculo(x.id); }, "Acesso encerrado."); }));
         }) : h("p", {}, "Ninguém vinculado.")),
         form(function (d) { return depois(function () { return api.vincular(p, d.get("email"), d.get("relacao")); }, "Vínculo criado."); },
           h("h3", {}, "Vincular conta"), h("p", { class: "meta" }, "Envie antes o convite em Authentication > Users, no Supabase. Confira o vínculo legal do responsável."),
-          campo("E-mail da conta", entrada("email", "email", { required: true })),
+          campo("Contas sem vínculo", escolha), h("p", { class: "meta" }, "Confirme com a pessoa que o e-mail é dela antes de vincular."),
+          campo("E-mail da conta", email),
           campo("Relação", lista("relacao", pac.faixa === "crianca" ? [["responsavel", "Responsável"]] : [["titular", "Titular"], ["responsavel", "Responsável"]])),
           h("p", {}), botao("Vincular")),
         caixa(h("h3", {}, "Aceites"), a.length ? a.map(function (x) {
           return h("p", {}, x.consent_versions.title + " · " + x.consent_versions.version + " · " + quem(v, x.user_id) + " · " + data(x.accepted_at) + (x.revoked_at ? " · revogado" : ""));
         }) : h("p", {}, "Nenhum aceite."))];
+    },
+    plano: async function (p) {
+      var planos = await api.planos(p), notas = await api.notasPlano(p), ciencias = await api.cienciasPlano(p), v = await api.vinculos(p);
+      var publico = pac.faixa === "crianca" ? [["responsavel", "Responsável"]]
+        : [["titular", "Somente o titular"], ["responsavel", "Somente o responsável"], ["ambos", "Titular e responsável"]];
+      function editor(x, pre) {
+        var nota = (notas.filter(function (n) { return n.plan_id === x.id; })[0] || {}).content || "";
+        function c(rotulo, nome, el) { el.id = pre + nome; return [h("label", { for: el.id }, rotulo), el]; }
+        function texto(nome, max, valor, obrigatorio) { return h("textarea", { name: nome, maxlength: max, required: !!obrigatorio }, valor || ""); }
+        var visivel = h("input", { type: "checkbox", name: "visivel", checked: !!x.published });
+        var confirma = h("input", { type: "checkbox", name: "confirma", checked: !!x.guardian_disclosure_confirmed });
+        var destino = lista("audience", publico, x.audience || publico[0][0]);
+        var linha = h("label", { class: "opcao" }, confirma, "Revisei: o responsável recebe apenas o estritamente essencial.");
+        function atualizar() { linha.hidden = pac.faixa === "crianca" || destino.value === "titular"; confirma.required = !linha.hidden; }
+        destino.addEventListener("change", function () { confirma.checked = false; atualizar(); }); atualizar();
+        return form(function (d) {
+            var novo = { audience: d.get("audience"), goal: d.get("goal").trim(), frequency: d.get("frequency"), mode: d.get("mode"), status: d.get("status"),
+              milestones: d.get("milestones").trim() || null, next_review: d.get("review") || null, guidance: d.get("guidance").trim() || null,
+              guardian_disclosure_confirmed: d.get("confirma") === "on", published: d.get("visivel") === "on" };
+            var obs = d.get("nota").trim();
+            return depois(async function () {
+              var salvo = await api.salvarPlano(p, x.id, novo);
+              if (obs || nota) await api.salvarNotaPlano(p, salvo.id, obs);
+            }, "Plano salvo.");
+          },
+          h("h3", {}, x.id ? "Editar plano · versão " + x.version : "Novo plano"),
+          c("Objetivo terapêutico geral", "goal", texto("goal", 600, x.goal, true)),
+          h("p", { class: "meta" }, "Linguagem simples, sem diagnóstico nem detalhes sensíveis."),
+          c("Frequência", "frequency", lista("frequency", [["semanal", "Semanal"], ["quinzenal", "Quinzenal"], ["mensal", "Mensal"], ["a_combinar", "A combinar"]], x.frequency)),
+          c("Modalidade", "mode", lista("mode", [["presencial", "Presencial"], ["online", "Online"], ["hibrido", "Online e presencial"]], x.mode)),
+          c("Status", "status", lista("status", [["ativo", "Ativo"], ["pausado", "Pausado"], ["concluido", "Concluído"]], x.status)),
+          c("Marcos e revisões", "milestones", texto("milestones", 2000, x.milestones)),
+          c("Próxima revisão", "review", entrada("review", "date", { value: x.next_review || "" })),
+          c("Orientações para quem lê", "guidance", texto("guidance", 2000, x.guidance)),
+          c("Destinatário no portal", "audience", destino), linha,
+          h("label", { class: "opcao" }, visivel, "Visível no portal"),
+          c("Observações privativas (nunca aparecem no portal)", "nota", texto("nota", 4000, nota)),
+          h("p", {}), botao("Salvar plano"),
+          x.id && !x.published ? claro("Apagar rascunho", function () {
+            if (confirm("Apagar este plano não publicado?")) depois(function () { return api.apagarPlano(x.id); }, "Rascunho apagado."); }) : null,
+          ciencias.filter(function (k) { return k.plan_id === x.id; }).map(function (k) {
+            return h("p", { class: "meta" }, "Ciência da versão " + k.version + ": " + quem(v, k.user_id) + " em " + new Date(k.acked_at).toLocaleString("pt-BR", { timeZone: FUSO }));
+          }));
+      }
+      return planos.map(function (x) { return editor(x, "p" + x.id); }).concat([editor({}, "novo")]);
     },
     sessoes: async function (p) {
       var l = await api.sessoes(p);

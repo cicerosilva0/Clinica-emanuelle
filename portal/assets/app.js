@@ -74,7 +74,8 @@
         var email = document.getElementById("email").value;
         if (!email) return dizer("Digite seu e-mail e clique novamente.");
         tentar(function () { return api.recuperar(email); }, "Se o e-mail estiver cadastrado, você receberá um link.");
-      } }, "Esqueci a senha")));
+      } }, "Esqueci a senha"),
+      h("p", {}, h("a", { href: "/" }, "← Voltar ao início"))));
   }
   function telaSenha() {
     mostrar(form(function (d) {
@@ -102,8 +103,12 @@
 
   async function abrir() {
     ctx = await api.contexto(); btSair.hidden = false; renovar();
-    if (ctx.papel === "psicologa") return mostrar(h("div", { class: "caixa" }, "Este acesso é da psicóloga. Use o endereço do painel."));
-    if (!ctx.pacientes.length) return mostrar(h("div", { class: "caixa" }, "Seu acesso ainda não está vinculado. Fale com a psicóloga."));
+    if (ctx.papel === "psicologa") return mostrar(h("div", { class: "caixa" }, h("p", {}, "Este acesso é da psicóloga."), h("p", {}, h("a", { class: "btn", href: "/painel/" }, "Ir para o painel")), h("p", {}, h("a", { href: "/" }, "← Voltar ao início"))));
+    if (!ctx.pacientes.length) return mostrar(h("div", { class: "caixa" }, h("h2", {}, "Quase lá"),
+      h("p", {}, "Seu acesso ainda não está vinculado. Peça à psicóloga para vincular este e-mail:"),
+      h("p", {}, h("strong", {}, ctx.email || "o e-mail que você usou para entrar")),
+      h("button", { class: "btn", type: "button", onclick: function () { tentar(abrir); } }, "Verificar novamente"),
+      h("p", {}, h("a", { href: "/" }, "← Voltar ao início"))));
     pac = ctx.pacientes[0];
     var falta = (await api.pendentes(pac.id)).length;
     if (!falta && assinante()) falta = (await api.contratos(pac.id)).some(function (c) { return !c.superseded_at && !c.contract_signatures.length; });
@@ -113,7 +118,7 @@
 
   // ---------- Área logada ----------
   async function desenhar() {
-    var nomes = { sessoes: "Sessões", contrato: "Contrato", documentos: "Documentos", anamnese: "Anamnese", diario: "Como estou", evolucao: "Minha evolução", privacidade: "Privacidade" };
+    var nomes = { sessoes: "Sessões", plano: "Plano", contrato: "Contrato", documentos: "Documentos", anamnese: "Anamnese", diario: "Como estou", evolucao: "Minha evolução", privacidade: "Privacidade" };
     var seletor = ctx.pacientes.length > 1 ? h("select", { "aria-label": "Pessoa atendida", onchange: function (e) {
       pac = ctx.pacientes[e.target.selectedIndex]; tentar(desenhar);
     } }, ctx.pacientes.map(function (p) { return h("option", { selected: p === pac }, p.nome); })) : h("p", { class: "meta" }, "Atendimento de: " + pac.nome);
@@ -158,6 +163,26 @@
         h("div", { class: "caixa" }, h("h2", {}, "Horários disponíveis"),
           livres.length ? livres.map(function (s) { return h("div", { class: "item" }, h("p", {}, quando(s.starts_at) + " ", selo(formato(s.mode)))); }) : h("p", {}, "Nenhum horário livre publicado."),
           h("p", { class: "meta" }, "Para marcar, remarcar ou cancelar, fale com a psicóloga pelo WhatsApp."))];
+    },
+    plano: async function () {
+      var planos = await api.planos(pac.id), ciencias = await api.ciencias(pac.id);
+      var freq = { semanal: "Semanal", quinzenal: "Quinzenal", mensal: "Mensal", a_combinar: "A combinar" };
+      var modo = { online: "Online", presencial: "Presencial", hibrido: "Online e presencial" };
+      var sit = { ativo: ["Ativo", "ok"], pausado: ["Pausado", "pend"], concluido: ["Concluído", ""] };
+      if (!planos.length) return [h("div", { class: "caixa" }, "Nenhum plano de acompanhamento publicado até agora.")];
+      return planos.map(function (x) {
+        var visto = ciencias.filter(function (c) { return c.plan_id === x.id && c.version === x.version; })[0];
+        return h("div", { class: "caixa" }, h("h2", {}, "Plano de acompanhamento"),
+          h("p", {}, selo(sit[x.status][0], sit[x.status][1]), " Atualizado em " + data(x.updated_at)),
+          h("dl", {}, [["Objetivo geral", x.goal], ["Frequência", freq[x.frequency]], ["Modalidade", modo[x.mode]],
+              ["Marcos e revisões", x.milestones], ["Próxima revisão", x.next_review && data(x.next_review)], ["Orientações", x.guidance]]
+            .filter(function (l) { return l[1]; }).map(function (l) { return [h("dt", {}, l[0]), h("dd", { class: "pre" }, l[1])]; })),
+          visto ? h("p", {}, selo("Ciência registrada em " + dataHora(visto.acked_at), "ok"))
+            : x.status !== "concluido" ? h("button", { class: "btn", type: "button", onclick: function () {
+                tentar(async function () { await api.darCiencia(x.id, x.version); await desenhar(); }, "Ciência registrada.");
+              } }, "Confirmo que li este plano") : null,
+          h("p", { class: "meta" }, "Confirmar a leitura não é contrato nem promessa de resultado. Converse sobre o plano nas sessões."));
+      });
     },
     contrato: async function () {
       if (!assinante()) return [h("div", { class: "caixa" }, pac.faixa === "adulto" ? "O contrato é visto e assinado pelo próprio paciente." : "O contrato é visto e assinado pelo responsável.")];

@@ -1,6 +1,6 @@
 /* Demonstração: dados fictícios somente em memória. Nada é enviado a servidor. */
 window.dadosDemo = function () {
-  var logado = false, anam = null;
+  var logado = false, anam = null, cientes = [];
   var docs = [
     { id: "1", title: "Política de Privacidade", version: "demo", body: "Texto de demonstração." },
     { id: "2", title: "Termo de Consentimento (TCLE)", version: "demo", body: "Texto de demonstração." },
@@ -37,6 +37,9 @@ window.dadosDemo = function () {
     sessoes: function () { return ok([{ id: "s2", starts_at: em(3, 10), duration_min: 50, mode: "online", status: "agendada", meeting_link: "https://example.com/sala", location: null },
       { id: "s1", starts_at: em(-4, 10), duration_min: 50, mode: "presencial", status: "realizada", meeting_link: null, location: "Sala de exemplo" }]); },
     livres: function () { return ok([{ id: "l1", starts_at: em(5, 14), duration_min: 50, mode: "presencial" }]); },
+    planos: function () { return ok([{ id: "p1", goal: "Objetivo de exemplo", frequency: "semanal", mode: "online", status: "ativo", milestones: "Revisão em 3 meses (exemplo)", next_review: "2027-03-01", guidance: null, version: 1, updated_at: dia(2) }]); },
+    ciencias: function () { return ok(cientes); },
+    darCiencia: function (id, v) { cientes.push({ plan_id: id, version: v, acked_at: dia(0) }); return ok(); },
     contratos: function () { return ok([contrato]); },
     assinar: function () { contrato.contract_signatures = [{ signed_at: dia(0) }]; return ok(); },
     aceites: function () { return ok(aceites); },

@@ -16,6 +16,10 @@ window.dadosSupabase = function (cfg, opcoes) {
     sessao: async function () { return (await r(sb.auth.getSession())).session; },
     entrar: function (email, senha) { return r(sb.auth.signInWithPassword({ email: email, password: senha })); },
     sair: function () { return sb.auth.signOut(); },
+    entrarGoogle: function () {
+      return r(sb.auth.signInWithOAuth({ provider: "google",
+        options: { redirectTo: location.origin + "/painel/", queryParams: { prompt: "select_account" } } }));
+    },
     novaSenha: function (senha) { return r(sb.auth.updateUser({ password: senha })); },
     papel: async function () {
       var s = await this.sessao();
@@ -66,6 +70,16 @@ window.dadosSupabase = function (cfg, opcoes) {
     situacaoDocumentos: function () { return r(sb.rpc("document_status")); },
     contratos: function (p) { return de("contracts", p, "*,contract_signatures(user_id,signed_at)", "version"); },
     publicarContrato: function (p, d) { return r(sb.rpc("publish_contract", { p_patient: p, p_frequency: d.frequency, p_duration: d.duration, p_fee: d.fee, p_cancellation: d.cancellation, p_body: d.body })); },
+    contasSemVinculo: function () { return r(sb.rpc("list_unlinked_accounts")); },
+    planos: function (p) { return de("follow_up_plans", p, "*", "updated_at"); },
+    notasPlano: function (p) { return r(sb.from("plan_private_notes").select("plan_id,content").eq("patient_id", p)); },
+    cienciasPlano: function (p) { return de("plan_acknowledgements", p, "plan_id,user_id,version,acked_at", "acked_at"); },
+    salvarPlano: async function (p, id, d) {
+      var t = sb.from("follow_up_plans");
+      return r(id ? t.update(d).eq("id", id).select("id").single() : t.insert(Object.assign({ patient_id: p }, d)).select("id").single());
+    },
+    apagarPlano: function (id) { return r(sb.from("follow_up_plans").delete().eq("id", id).select("id").single()); },
+    salvarNotaPlano: function (p, id, texto) { return r(sb.from("plan_private_notes").upsert({ plan_id: id, patient_id: p, content: texto }, { onConflict: "plan_id" })); },
     pedidos: function (p) { return de("data_requests", p, "id,kind,message,status,response,created_at", "created_at"); },
     responder: function (id, status, texto) {
       return r(sb.from("data_requests").update({ status: status, response: texto,

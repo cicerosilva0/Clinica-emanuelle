@@ -51,6 +51,11 @@ window.dadosDemo = function () {
     salvarHorario: function (id, d) { hor.forEach(function (x) { if (x.id === id) Object.assign(x, d); }); return ok(); },
     apagarHorario: function (id) { hor = hor.filter(function (x) { return x.id !== id; }); return ok(); },
     situacaoDocumentos: function () { return ok(pac.map(function (p) { return { patient_id: p.id, status: l(p.id, "ctr").length ? (p.faixa === "adulto" ? "pendente" : "aguardando_responsavel") : "sem_contrato", missing: [] }; })); },
+    contasSemVinculo: function () { return ok([{ email: "novo@example.com", google: true, created_at: agora() }]); },
+    planos: mapa("pla"), notasPlano: mapa("npl"), cienciasPlano: mapa("cie"),
+    salvarPlano: function (p, id, d) { if (!id) return add(p, "pla", Object.assign({ version: 1 }, d)); var x = l(p, "pla").filter(function (y) { return y.id === id; })[0]; Object.assign(x, d); x.version++; return ok(x); },
+    apagarPlano: function (id) { Object.keys(bd).forEach(function (k) { bd[k] = bd[k].filter(function (x) { return x.id !== id; }); }); return ok(); },
+    salvarNotaPlano: function (p, id, t) { bd[p + "npl"] = l(p, "npl").filter(function (x) { return x.plan_id !== id; }).concat({ plan_id: id, content: t }); return ok(); },
     contratos: mapa("ctr"),
     publicarContrato: function (p, d) { var a = l(p, "ctr"); a.forEach(function (c) { c.superseded_at = agora(); });
       a.unshift({ id: String(++seq), version: a.length + 1, frequency: d.frequency, duration_min: d.duration, fee: d.fee, cancellation: d.cancellation, body: d.body, contract_signatures: [] }); return ok(); },

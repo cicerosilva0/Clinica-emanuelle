@@ -16,7 +16,8 @@
 
   function el(id) { return document.getElementById("acesso-" + id); }
   var email = el("email"), senha = el("senha"), codigo = el("codigo");
-  var enviar = el("enviar"), cancelar = el("cancelar"), status = el("status");
+  var enviar = el("enviar"), cancelar = el("cancelar"), status = el("status"), google = el("google");
+  var passoGoogle = document.getElementById("passo-google");
   var passoSenha = document.getElementById("passo-senha");
   var passoCodigo = document.getElementById("passo-codigo");
   var sb = null, fator = null, destino = null, ocupado = false;
@@ -28,13 +29,13 @@
 
   function carregando(sim) {
     ocupado = sim;
-    enviar.disabled = cancelar.disabled = sim;
+    enviar.disabled = cancelar.disabled = google.disabled = sim;
     enviar.textContent = sim ? "Aguarde…" : (fator ? "Verificar código" : "Entrar");
     form.setAttribute("aria-busy", sim);
   }
 
   function mostrarCodigo(sim) {
-    passoSenha.hidden = sim;
+    passoSenha.hidden = passoGoogle.hidden = sim;
     passoCodigo.hidden = cancelar.hidden = !sim;
     codigo.value = "";
     if (!sim) fator = null;
@@ -44,7 +45,7 @@
     cfg.SUPABASE_ANON_KEY.indexOf("SUBSTITUA") < 0 &&
     cfg.SUPABASE_ANON_KEY.indexOf("sb_secret_") !== 0;
   if (!configurado) return avisar("Acesso ainda não disponível.");
-  enviar.disabled = false;
+  enviar.disabled = google.disabled = false;
 
   async function cliente() {
     if (sb) return sb;
@@ -130,6 +131,20 @@
     }
     carregando(false);
     if (fator) codigo.focus();
+  });
+
+  google.addEventListener("click", async function () {
+    if (ocupado) return;
+    carregando(true);
+    avisar("Abrindo o Google…");
+    try {
+      await cliente();
+      dados(await sb.auth.signInWithOAuth({ provider: "google",
+        options: { redirectTo: location.origin + "/portal/", queryParams: { prompt: "select_account" } } }));
+    } catch (erro) {
+      avisar("Não foi possível abrir o login do Google. Tente novamente.", true);
+      carregando(false);
+    }
   });
 
   cancelar.addEventListener("click", async function () {

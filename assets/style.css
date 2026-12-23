@@ -67,3 +67,5 @@ footer a{color:#fff}
 #acesso-status{min-height:1.65em;color:var(--suave)}
 #acesso-status.erro{color:#8c1c13;font-weight:600}
 .acesso-nota{margin:1rem 0 0;font-size:.9rem;color:var(--suave)}
+.ou{text-align:center;color:var(--suave);margin:.8rem 0 .4rem}
+.acesso .btn-google{background:#fff;color:var(--noite);border-color:#6b849f}
