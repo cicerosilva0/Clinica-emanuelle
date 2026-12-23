@@ -2,6 +2,9 @@
   var tela = document.getElementById("tela"), aviso = document.getElementById("aviso"),
       btSair = document.getElementById("sair");
   var cfg = window.PORTAL, configurado = !/SEU-PROJETO/.test(cfg.url) && !/SUBSTITUA/.test(cfg.key);
+  // Erro devolvido pelo login com Google (lido antes de o Supabase tocar no endereço)
+  var retorno = new URLSearchParams(location.hash.slice(1) || location.search);
+  var erroGoogle = retorno.get("error") ? (retorno.get("error_description") || retorno.get("error")) : "";
   var api = configurado ? window.dadosSupabase(cfg) : null;
   var ctx, pac, aba = "documentos", relogio;
 
@@ -55,6 +58,9 @@
       campo("Senha", h("input", { type: "password", name: "senha", required: true, autocomplete: "current-password" })),
       h("p", { class: "meta" }, "O acesso é criado por convite da psicóloga."),
       botao("Entrar"),
+      api.entrarGoogle ? h("button", { class: "btn claro", type: "button", onclick: function () {
+        tentar(api.entrarGoogle);
+      } }, "Entrar com Google") : null,
       api.demo ? null : h("button", { class: "btn claro", type: "button", onclick: function () {
         var email = document.getElementById("email").value;
         if (!email) return dizer("Digite seu e-mail e clique novamente.");
@@ -234,7 +240,16 @@
     if (!api) return telaConfig();
     await tentar(async function () {
       var s = await api.sessao();
-      if (!s) return telaLogin();
+      if (!s) {
+        telaLogin();
+        if (erroGoogle) {
+          history.replaceState(null, "", location.pathname);
+          dizer(/signup/i.test(erroGoogle)
+            ? "Esta conta Google não tem convite. Use o e-mail informado à psicóloga ou fale com ela."
+            : "Não foi possível entrar com o Google. Tente novamente.");
+        }
+        return;
+      }
       if (api.precisaSenha) return telaSenha();
       await abrir();
     });

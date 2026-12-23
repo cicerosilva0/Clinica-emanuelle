@@ -2,6 +2,9 @@
    IMPORTANTE: o redirecionamento por perfil é apenas experiência de uso. Quem bloqueia
    o acesso aos dados é o RLS no Supabase (e o 2º fator, aal2, para a psicóloga). */
 (function () {
+  // Links de convite ou de nova senha chegam aqui (Site URL): seguem para o portal.
+  if (/type=(invite|recovery)/.test(location.hash)) return location.replace("portal/" + location.hash);
+
   var cfg = window.SITE;
   var form = document.getElementById("form-acesso");
   if (!cfg || !form) return;
