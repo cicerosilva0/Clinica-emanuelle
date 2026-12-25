@@ -1,0 +1,5 @@
+html{font-size:100%}body{margin:0;background:#faf8f4;color:#1c2b3a;font:1rem/1.65 system-ui,sans-serif}
+main,header,footer{max-width:46rem;margin:0 auto;padding:1.25rem 1.25rem}header{border-bottom:1px solid #dbe4ec}
+h1,h2{font-family:Georgia,serif;color:#12304f;line-height:1.25}h1{font-size:2rem}h2{font-size:1.3rem;margin-top:2rem}
+a{color:#1f5f8b}footer{font-size:.875rem;color:#4d6276;border-top:1px solid #dbe4ec}
+.aviso{background:#eef4f8;border-left:3px solid #1f5f8b;padding:.25rem 1rem;border-radius:.25rem}.campo{background:#fff1c9}
