@@ -68,7 +68,7 @@ export default function Acesso() {
                 setMsg("");
                 if (botao === "esqueci") {
                   if (!d.email) return setMsg("Digite seu e-mail e clique novamente.");
-                  await q(sb.auth.resetPasswordForEmail(d.email.trim(), { redirectTo: location.origin + import.meta.env.BASE_URL + "portal/" }));
+                  await q(sb.auth.resetPasswordForEmail(d.email.trim(), { redirectTo: location.origin + "/portal/" }));
                   return setMsg("Se o e-mail estiver cadastrado, você receberá um link.");
                 }
                 if (!d.email || !d.senha) return setMsg("Preencha o e-mail e a senha.");
@@ -83,7 +83,7 @@ export default function Acesso() {
               </Form>
               <div className="my-5 flex items-center gap-3 text-xs text-muted"><span className="h-px flex-1 bg-line" />ou<span className="h-px flex-1 bg-line" /></div>
               <button type="button" className="btn-ghost w-full" disabled={!configurado} onClick={() => {
-                sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + import.meta.env.BASE_URL, queryParams: { prompt: "select_account" } } });
+                sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + "/", queryParams: { prompt: "select_account" } } });
               }}>Entrar com Google</button>
             </>
           )}
